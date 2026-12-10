@@ -1,31 +1,45 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
-import { notification, Button, Checkbox, ConfigProvider } from 'antd';
+import { notification, Button, Checkbox, ConfigProvider, Spin } from 'antd';
+import { loadApplicationCourses } from '@/utils/applicationCourses';
 
 export default function FeedbackModal({ isOpen, onClose }) {
-    const { t } = useTranslation('header');
+    const { t, i18n } = useTranslation('header');
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
     const [loading, setLoading] = useState(false);
     const [selectedProfessions, setSelectedProfessions] = useState([]);
     const [error, setError] = useState('');
+    const [courses, setCourses] = useState(null);
+    const [coursesError, setCoursesError] = useState(false);
 
-    const professions = [
-        t('small_business_accounting_and_taxation'),
-        t('seamstress'),
-        t('fashion_designer_constructor'),
-        t('kaspi_store_trading'),
-        t('shoe_repair_and_key_making'),
-        t('electric_gas_welder'),
-        t('sales_manager'),
-        t('cabinet_furniture_manufacturing_basics'),
-        t('baker'),
-        t('electrician_2nd_degree'),
-        t('barista'),
-        t('retail_sales_specialist'),
-        t('commercial_mobilography'),
-    ];
+    // Список курсов ведётся в админке («Курсы в заявке») и грузится только при открытии.
+    useEffect(() => {
+        if (!isOpen) return;
+
+        let cancelled = false;
+        setCoursesError(false);
+
+        loadApplicationCourses()
+            .then((data) => {
+                if (!cancelled) setCourses(data);
+            })
+            .catch(() => {
+                if (!cancelled) setCoursesError(true);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen]);
+
+    // Значение опции — id курса: при смене языка с открытой модалкой выбор не теряется,
+    // а в заявку уходят названия на текущем языке, как и раньше.
+    const professions = (courses || []).map((course) => ({
+        value: course.id,
+        label: i18n.language === 'ru' ? course.name_ru : course.name_kz,
+    }));
 
     useEffect(() => {
         if (!isOpen) return;
@@ -63,7 +77,10 @@ export default function FeedbackModal({ isOpen, onClose }) {
             await axios.post('/feedback-applications', {
                 name,
                 phone,
-                skills: selectedProfessions.join(', '),
+                skills: professions
+                    .filter((option) => selectedProfessions.includes(option.value))
+                    .map((option) => option.label)
+                    .join(', '),
             });
 
             setLoading(false);
@@ -130,12 +147,20 @@ export default function FeedbackModal({ isOpen, onClose }) {
                                 }}
                             >
                                 <div className="max-h-48 overflow-y-auto overscroll-contain pr-2">
-                                    <Checkbox.Group
-                                        options={professions}
-                                        value={selectedProfessions}
-                                        onChange={handleProfessionChange}
-                                        className="checkbox-group-custom flex flex-col"
-                                    />
+                                    {coursesError ? (
+                                        <div className="text-red-500">{t('courses_load_error')}</div>
+                                    ) : courses === null ? (
+                                        <Spin />
+                                    ) : professions.length === 0 ? (
+                                        <div className="text-gray-500">{t('no_courses_available')}</div>
+                                    ) : (
+                                        <Checkbox.Group
+                                            options={professions}
+                                            value={selectedProfessions}
+                                            onChange={handleProfessionChange}
+                                            className="checkbox-group-custom flex flex-col"
+                                        />
+                                    )}
                                 </div>
                             </ConfigProvider>
 

@@ -4,6 +4,7 @@ use App\Http\Controllers\AddressController;
 use App\Http\Controllers\AnalyticController;
 use App\Http\Controllers\AdController;
 use App\Http\Controllers\AnnouncementController;
+use App\Http\Controllers\ApplicationCourseController;
 use App\Http\Controllers\FeedbackApplicationController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\PlacementSurveyController;
@@ -42,6 +43,7 @@ Route::post('/send-telegram-feedback', [FeedbackController::class, 'sendTelegram
 Route::post('/feedback-applications', [FeedbackApplicationController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('feedback-applications.store');
+Route::get('/application-courses', [ApplicationCourseController::class, 'index'])->name('application-courses.index');
 Route::post('/placement-surveys', [PlacementSurveyController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('placement-surveys.store');

@@ -26,6 +26,8 @@
 ## Важно
 - Перед правкой админ-экрана определи технологию (Blade или Inertia/React) — они сосуществуют.
 - Ресурсные маршруты: users, announcements, certificates, ads (с approve/reject/bulkAction).
+- «Курсы в заявке» (`Admin\ApplicationCourseController`, Blade `admin/application-courses`): курсы
+  формы «Оставить заявку»; toggle и сброс кэша — отдельные POST-маршруты. См. `.ai/memory/project-decisions.md`.
 
 ## TODO / уточнить
 - Какие именно экраны на Blade, а какие на React — карта соответствия (составить при первой правке).

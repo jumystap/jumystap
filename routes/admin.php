@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdController;
+use App\Http\Controllers\Admin\ApplicationCourseController;
 use App\Http\Controllers\Admin\FaqController;
 use App\Http\Controllers\Admin\FeedbackApplicationController;
 use App\Http\Controllers\Admin\PlacementSurveyController;
@@ -53,6 +54,11 @@ Route::prefix('admin')->name('admin.')->middleware(AdminMiddleware::class)->grou
     Route::get('/index', [HomeController::class, 'index'])->name('index');
     Route::resource('users', UserController::class);
     Route::resource('faqs', FaqController::class)->except(['show']);
+    Route::post('application-courses/cache/clear', [ApplicationCourseController::class, 'clearCache'])
+        ->name('application-courses.cache.clear');
+    Route::post('application-courses/{application_course}/toggle', [ApplicationCourseController::class, 'toggle'])
+        ->name('application-courses.toggle');
+    Route::resource('application-courses', ApplicationCourseController::class)->except(['show', 'destroy']);
     Route::get('announcements/archive', [AnnouncementController::class, 'archive'])->name('announcements.archive');
     Route::resource('announcements', AnnouncementController::class);
     Route::resource('certificates', \App\Http\Controllers\Admin\CertificateController::class);

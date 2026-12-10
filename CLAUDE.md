@@ -10,9 +10,14 @@ This repo is prepared for long-term AI-assisted development. Read these before n
 - `ARCHITECTURE.md` — layers, patterns, project tree, queues/events/API.
 - `DEVELOPMENT_RULES.md` — coding rules derived from the real codebase.
 - `AGENTS.md` — agent roles (also `Codex`/other tools read this file).
-- `.ai/` — agents, skills, prompts, context, per-module docs, and memory (decisions, known
-  limitations, common mistakes). When you learn a durable fact or make a decision, update the
-  relevant `.ai/memory/*` file.
+- `.ai/` — agents, skills, prompts, context, per-module docs (`.ai/docs/`), and memory
+  (`.ai/memory/`: decisions, known limitations, common mistakes). When you learn a durable fact or
+  make a decision, update the relevant `.ai/memory/*` file.
+
+Some of those files predate later changes. This file was re-verified against the code on
+2026-12-11; where they disagree, trust it: forms use Inertia `useForm` (not react-hook-form), the
+admin UI is Blade, the schedule in `app/Console/Kernel.php` never runs, and Pint must not be run
+repo-wide.
 
 ## Mandatory workflow
 
@@ -26,8 +31,9 @@ For any change (feature, bugfix, refactor — though refactors must be explicitl
    belongs to. Do not invent layers the project doesn't use (no Resources/Policies/Events/DTO).
 4. **Implement** — thin controllers, logic in Services, queries in Repositories, validation in
    FormRequests, statuses via Enums, translatable fields via the `Multilingual` trait.
-5. **Run tests** — `./vendor/bin/pest` (add/update tests in the correct `Feature`/`Unit` subdir).
-6. **Check the build** — `npm run build` for frontend changes; `./vendor/bin/pint` for PHP style.
+5. **Run tests** — Pest and Vitest (see Commands); add/update tests in the correct dir. The suite is
+   fully green, so any red test is a regression.
+6. **Check the build** — `npm run build` for frontend changes; Pint on the files you touched only.
 7. **Self-review** — re-read the diff against `DEVELOPMENT_RULES.md` and the security rules in
    `.ai/context/security-rules.md`; confirm no business logic was changed beyond scope.
 
@@ -35,80 +41,120 @@ For any change (feature, bugfix, refactor — though refactors must be explicitl
 
 - Do not change unrelated existing business logic; do not refactor unless explicitly asked.
 - Do not introduce new architectural layers or UI libraries inconsistent with the codebase.
-- Add translatable strings to **all** locales; never commit secrets.
+- Add UI strings to **both** locales (`public/locales/ru` and `public/locales/kz`); never commit secrets.
 
 ## Project
 
 JUMYSTAP — a Kazakh job/services marketplace (job seekers, employers, freelance ads). Laravel 11 backend with an Inertia.js + React (JSX) frontend, served as a single monorepo. PHP 8.2, Node + Vite. The runtime DB is MySQL (`DB_CONNECTION=mysql` in `.env.example`; `docker-compose.yml` runs `mysql:8.0`). Note `config/database.php` ships `default => 'sqlite'`, so the connection is decided solely by `DB_CONNECTION`.
 
+The usual local setup runs PHP inside Docker: `docker-compose.override.yml` (auto-loaded) mounts the live code into the `app` container, so PHP edits apply without a rebuild. Setup, HMR and ports are in `DOCKER_DEV.md`; production in `DOCKER_PROD.md`. Compose services: `app` (php-fpm), `nginx`, `queue` (`queue:work`, database driver), `scheduler` (`schedule:work`), `mysql`. In production `docker/entrypoint.sh` runs `migrate --force` under `set -e` on start, so a failing migration keeps the site down (`route:cache` there is deliberately non-fatal).
+
 ## Commands
 
 ```bash
-# Frontend
+# PHP tooling runs in the app container
+docker compose up -d
+docker compose exec -T app php artisan <command>     # migrate, route:list, schedule:list, tinker…
+
+# Frontend (host)
 npm install
-npm run dev            # Vite dev server with HMR
-npm run build          # Production assets into public/build
+npm run dev            # Vite HMR — run WITHOUT --host (see DOCKER_DEV.md)
+npm run build          # production assets into public/build
 
-# Backend
-composer install
-php artisan serve
-php artisan migrate
-php artisan key:generate
+# PHP tests (Pest). They use a real MySQL database named `testing` — the migrations are
+# MySQL-only (e.g. a url(191) prefix index), sqlite will not work. One-time setup:
+#   docker compose exec mysql mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS testing; GRANT ALL ON testing.* TO '<DB_USERNAME>'@'%';"
+docker compose exec -T app ./vendor/bin/pest                                   # all
+docker compose exec -T app ./vendor/bin/pest tests/Feature/RouteNamesTest.php  # one file
+docker compose exec -T app ./vendor/bin/pest --filter="part of a test name"   # one test
 
-# Tests (Pest, PHPUnit-style)
-./vendor/bin/pest                       # all tests
-./vendor/bin/pest --filter=TestName     # one test/file
-./vendor/bin/pest tests/Feature/Auth    # one directory
+# JS tests (Vitest + jsdom + Testing Library): tests/js/**/*.test.{js,jsx}
+npm test
+npm test -- tests/js/connect.test.js
 
-# Lint / format
-./vendor/bin/pint                       # Laravel Pint (PHP code style)
+# PHP style. The repo as a whole is NOT Pint-clean (~160 files), so a bare `pint`
+# rewrites lots of unrelated code — always pass the files you changed.
+docker compose exec -T app ./vendor/bin/pint --test path/to/File.php
+docker compose exec -T app ./vendor/bin/pint path/to/File.php
 
-# Scheduled / one-off console commands (see app/Console/Commands — real signatures)
-php artisan app:announcements:archive-old             # ArchiveOldAnnouncementsCommand
-php artisan app:get-certificates {work|digital}       # GetCertificatesCommand ({type} arg)
-php artisan app:update-certificates {work|digital}    # UpdateCertificatesCommand
-php artisan app:delete-certificates {work|digital}    # DeleteCertificatesCommand
-php artisan app:fix-gender {arg}                       # FixGenderCommand (requires arg)
+# Console commands (app/Console/Commands), run via `docker compose exec -T app`
+php artisan app:get-certificates {work|digital}        # Bitrix certificate sync
+php artisan app:update-certificates {work|digital}
+php artisan app:delete-certificates {work|digital}
+php artisan app:fix-gender {arg}                       # Gender API; the argument is required
+php artisan app:announcements:archive-old              # archive vacancies older than 6 months
+php artisan app:announcements:republish                # bump the oldest promoted vacancies
+php artisan app:announcement-visits:backfill {--chunk=2000}
+php artisan app:users:free-deleted-contacts {--dry-run}
 ```
 
 ## Architecture
 
 ### Request flow
 
-1. Browser hits a route in `routes/web.php` (public + auth user area) or `routes/admin.php` (admin area, included from `web.php`). `routes/api.php` is small — only sanctum user + verification + certificate API. `bootstrap/app.php` is the Laravel 11 application bootstrap and registers middleware.
-2. Web routes are wrapped by Inertia (`HandleInertiaRequests` shares `auth.user` globally). Admin routes additionally require `AdminMiddleware`. Two other custom middleware run on every web request: `BlockedUserLogout` and `TrackVisits` (which dispatches `TrackVisitJob`).
-3. Controllers in `app/Http/Controllers` follow a **Controller → Service → Repository → Eloquent Model** layering. The `Services/` directory holds business logic (e.g. `AnnouncementService`, `AdService`, `HomeService`) and `Repositories/` holds query/persistence logic. New domain logic should slot into this pattern rather than living directly in controllers.
-4. Controllers respond with `Inertia::render('PageName', $props)`, which mounts the React component at `resources/js/Pages/PageName.jsx`.
+1. Browser hits a route in `routes/web.php` (public + auth user area) or `routes/admin.php` (admin area, included from `web.php`). `routes/api.php` is small — sanctum user, phone/email verification codes (`/api/send-verification-code`, `/api/verify-code`), certificate API. `bootstrap/app.php` is the Laravel 11 application bootstrap and registers middleware.
+2. Web routes are wrapped by Inertia (`HandleInertiaRequests` shares `auth.user` and `maintenanceBanner`). Admin routes additionally require `AdminMiddleware` (roles `ADMIN` and `MODERATOR`). Two other custom middleware run on every web request: `BlockedUserLogout` and `TrackVisits` (dispatches `TrackVisitJob` onto the database queue).
+3. Controllers in `app/Http/Controllers` follow a **Controller → Service → Repository → Eloquent Model** layering. `Services/` holds business logic (e.g. `AnnouncementService`, `AdService`, `HomeService`), `Repositories/` holds query/persistence logic. New domain logic should slot into this pattern rather than living directly in controllers. Model observers exist: `AnnouncementObserver` writes an `AnnouncementHistory` row on every create/update.
+4. Controllers respond with `Inertia::render('PageName', $props)`, which mounts `resources/js/Pages/PageName.jsx`.
+5. Route names must be globally unique: `route:cache` fails on duplicates, and `tests/Feature/RouteNamesTest.php` enforces it. An unnamed route inside a `->name('x.')` group is named `x.`, so name every route in such groups.
+
+### Inertia props are public
+
+Everything passed to `Inertia::render` is serialized into the page HTML, readable without login. Users scraped employer phones this way, so:
+
+- `User::$hidden` covers only `password`/`remember_token` — never serialize a full `User`; eager-load with a column list (`with('user:id,name')`) or `setVisible`.
+- `Announcement::$hidden = ['phone']`; the owner's edit form re-exposes it with `makeVisible('phone')`.
+- Vacancy phones and ad authors' profile phones are disclosed only via `POST /connect/{announcement_id}` and `POST /ad/connect/{ad_id}` (CSRF, 30 per rolling 24 h; repeating a contact with the same listing within 24 h is free). They answer with `Inertia::location()` to `wa.me`; percent-encode non-ASCII in such URLs, because the URL travels in the `X-Inertia-Location` header and browsers decode headers as Latin-1. An ad's own `phone` is public by design (seller contact). Details: `.ai/memory/project-decisions.md`.
 
 ### Admin area
 
-Admin code is segregated: controllers under `app/Http/Controllers/Admin/`, routes in `routes/admin.php`, and React pages in `resources/js/Pages/Admin/` using `Layouts/AdminLayout.jsx`. The public site uses `Layouts/GuestLayout.jsx`. Admin login is at `/admin/login` and gated by `AdminMiddleware`.
+- **Main admin — Blade + AdminLTE**: controllers in `app/Http/Controllers/Admin/`, views in `resources/views/admin/**` extending `admin.layouts.app`, login `/admin/login` (`Admin\AuthController`), home `/admin/index`. New admin screens go here.
+- **Legacy React admin**: `AdminController` + `resources/js/Pages/Admin/*` still serves `/admin`, `/admin/employees`, `/admin/employers`, `/admin/companies`. Several pages it references no longer exist.
+
+### Scheduling
+
+`bootstrap/app.php` uses the Laravel 11 skeleton, so `App\Console\Kernel` is never loaded and the schedule defined in `app/Console/Kernel.php` (certificate sync, fix-gender, republish) does not run — `php artisan schedule:list` shows only the stock `inspire`. Schedules belong in `routes/console.php`.
 
 ### Frontend (Inertia + React)
 
-- Entry: `resources/js/app.jsx` creates the Inertia app and wraps it in `I18nextProvider`. Page resolution is `./Pages/${name}.jsx`.
+- Entry: `resources/js/app.jsx` creates the Inertia app and wraps it in `I18nextProvider`. Page resolution is `./Pages/${name}.jsx`. Ziggy's `@routes` exposes named routes to JS (`route()`).
 - Path alias: `@/*` → `resources/js/*` (see `jsconfig.json`).
-- UI stack: Tailwind CSS + Ant Design + Headless UI + lucide-react / react-icons. Forms use react-hook-form. Phone input via react-phone-input-2. Avoid mixing redundant UI libs — match what neighboring components already use.
-- Vite config (`vite.config.js`) emits hashed filenames in `assets/[name]-[hash].js` for cache busting.
+- UI stack: Tailwind CSS + Ant Design + Headless UI + lucide-react / react-icons. Avoid mixing redundant UI libs — match what neighboring components already use.
+- Forms use Inertia's `useForm` (often inside an Ant Design `<Form>` for layout and rules); `react-hook-form` is installed but not used anywhere. Direct requests go through `axios`.
+- Yes/no selects use string option values (`'0'`/`'1'`): map boolean props back to them when initialising a form, and store such answers in boolean columns with a cast — a `"0"` string is truthy in JS.
+- Vite (`vite.config.js`) emits hashed filenames for cache busting; `__APP_VERSION__` (build timestamp) busts the cached locale JSON.
 
 ### Internationalization
 
-The app is **trilingual**: Kazakh (`kk` in the frontend, stored as `kz` suffix on DB columns), Russian (`ru`), English (`en`). Two i18n systems coexist:
+The product is bilingual: Russian and Kazakh. Kazakh is spelled differently per layer:
 
-- **Frontend (React)**: `react-i18next` loads JSON namespaces from `public/locales/{lng}/{ns}.json` over HTTP (configured in `resources/js/i18n.js`). When adding UI strings, add to the existing namespace file in **all three** locales — `public/locales/ru`, `public/locales/kz`, and the corresponding `en` location. Don't introduce a new namespace without also registering it in the `ns` array in `i18n.js`.
-- **Backend (DB content)**: Multilingual model attributes use the `App\Traits\Multilingual` trait. A model with columns `name_ru`/`name_kz`/`name_en` is read via `$model->name`, which auto-resolves to the current `app()->getLocale()` (with `kk → kz` normalization). When adding translatable fields, mirror this `*_ru`/`*_kz`/`*_en` column convention so the trait picks them up. `getTranslation($attr, $locale)` and `getTranslations($attr)` are also available.
-- The Laravel-side `lang/` directory has `en/`, `kk/`, `ru/` for framework-level strings (validation, etc.).
+| Layer | Kazakh code | Where |
+|---|---|---|
+| Frontend i18next | `kz` | `public/locales/{ru,kz}/<ns>.json`, `localStorage.i18nextLng` |
+| Laravel locale | `kk` | `lang/{ru,kk}` (`lang/en` is only the framework fallback) |
+| DB columns | `_kz` suffix | `name_ru` / `name_kz` |
+
+- **Frontend**: namespaces in the `ns` array of `resources/js/i18n.js` are preloaded; any other namespace loads only when a component calls `useTranslation('<ns>')`, and `t(key, { ns })` on an unloaded namespace renders the raw key.
+- **Backend locale** is set in `AppServiceProvider::boot` from the `X-Locale` header (axios, `resources/js/bootstrap.js`), else the `locale` cookie (plain navigations; kept in sync by `bootstrap.js` and the language switcher), else `ru`.
+- **DB content**: `App\Traits\Multilingual` resolves `$model->name` to `name_<locale>` with `kk → kz` (`getTranslation`, `getTranslations` also available). There are no `*_en` columns.
 
 ### Domain glossary
 
-The main entities are: **User** (with `role_id` and `Roles` enum — employee, employer, etc.), **Announcement** (job postings, with `Address`/`Condition`/`Requirement`/`Responsibility` child models and `AnnouncementHistory` audit), **Ad** (marketplace product/service ads, with `Photo`/`Contact`/`Category`/`StatusHistory`/`View` children and `AdStatus`/`AdType` enums), **Resume** + **UserResume** + **UserCV**, **Profession** (under `App\Models\Profession\*` — has groups, skills, equipment, teacher subtrees), **Response** (a user's response to an announcement), **Review**, **Certificate**, **Favorite**, **Visit** (analytics). Status, type, role, schedule, license, education values are typed via PHP enums in `app/Enums/`.
+**User** (`role_id` → `Roles`: employer 1, employee 2, company 3, admin 4, moderator 5, non_graduate 6; login by phone + password, phone verified by an SMS/email code stored in `codes`), **Announcement** (vacancy; children `AnnouncementAdress` [sic] / `AnnouncementCondition` / `AnnouncementRequirement` / `AnnouncementResponsibility`, plus `AnnouncementHistory`, `AnnouncementVisit`; `AnnouncementStatus`: 0 on moderation, 1 active, 2 blocked, 3 archived; soft-deleted), **Response** (a seeker's response to a vacancy), **Ad** (marketplace product/service; `AdPhoto`/`AdContact`/`AdCategory`/`AdStatusHistory`/`AdView`; `AdStatus`/`AdType`/`PriceType`), **UserResume** (the CV: moderation via `ResumeStatus`, PDF via dompdf, signed share links) — not to be confused with **Resume** (lightweight city/specialization preferences from `POST /resumes/send` that `HomeController` uses to rank the home feed), **Profession** (`App\Models\Profession\*`) with `UserProfession`/`Certificate` synced from Bitrix, **Favorite**, **Review**, **Visit**/**AnalyticByClick** (analytics), **PlacementSurvey**, **FeedbackApplication**, **Setting**. Enum-typed values live in `app/Enums/`.
 
-### Telegram
+### Integrations
 
-Telegram bot integration uses `defstudio/telegraph`. Webhook endpoint is `POST /telegram/webhook` (in `routes/web.php`) and command handling lives in `app/Telegram/Handler.php`. `TelegramAdmin` model tracks registered admin chat IDs that receive announcement-status notifications.
+- **Telegram** (`defstudio/telegraph`): webhook `POST /telegram/webhook` → `app/Telegram/Handler.php`. New vacancies get status `ON_MODERATION` and are sent to `TelegramAdmin` chats with Accept/Reject buttons (Handler sets `ACTIVE`/`BLOCKED`); resumes are moderated the same way, in `TELEGRAM_RESUME_MODERATION_CHAT_ID` when set.
+- **Bitrix CRM**: certificate sync commands, plus a lookup at registration (`UserService::getCertificates`, failures are swallowed).
+- **SMSC** (SMS codes), **Gender API** (`app:fix-gender`), **Yandex Maps/Geocoder** (`YandexGeocoderService`, `VITE_YANDEX_MAPS_API_KEY`).
 
 ### Testing
 
-Pest with the Laravel plugin. `phpunit.xml` forces an in-memory test env: `DB_DATABASE=testing`, `CACHE_STORE=array`, `QUEUE_CONNECTION=sync`, `SESSION_DRIVER=array`. Tests live under `tests/Feature/{Auth,Controllers}` and `tests/Unit/{Repositories,Services}` — keep that split when adding tests (HTTP/Inertia interactions go in Feature, isolated class tests in Unit).
+- `tests/bootstrap.php` pins the test env (`DB_DATABASE=testing`, array cache/session, sync queue) into `$_SERVER`/`$_ENV` before boot. The `app` container injects `.env` as real environment variables, and without this pinning `RefreshDatabase` would wipe the dev database — do not remove it.
+- `RefreshDatabase` is applied only to `tests/Feature` (via `tests/Pest.php`); Unit test classes that touch the DB must `use RefreshDatabase` themselves.
+- HTTP/Inertia interactions go in `tests/Feature/{Auth,Console,Controllers}` (`assertInertia`), isolated class tests in `tests/Unit/{Controllers,Repositories,Services}`.
+- Fixtures: `User::factory()->role(Roles::EMPLOYER)->create()` (upserts the `roles` row; users need `phone` and `role_id`), `Announcement::factory()`, and the `makeUser($roleId)` / `createUserResume()` helpers in `tests/Pest.php`. Fake external HTTP (Bitrix runs on registration) with `Http::fake()`.
+- Functions declared in Pest test files are global: give helpers file-specific names, or the full run fails on redeclaration.
+- JS tests live in `tests/js`; `vitest.config.js` is separate from `vite.config.js` (no laravel-vite-plugin) and declares the `@` alias itself.
 
 Read also AGENTS.md
