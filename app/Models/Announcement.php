@@ -18,6 +18,12 @@ class Announcement extends Model
 
     public const RECENT_ACTIVE_MONTHS = 6;
 
+    /**
+     * Максимальная длина блоков «Требования», «Обязанности» и «Условия труда».
+     * Формы (Company/CreateAnnouncement, Company/UpdateAnnouncement) держат то же число.
+     */
+    public const SECTION_MAX_LENGTH = 2500;
+
     protected $table = 'announcements';
 
     /**

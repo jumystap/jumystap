@@ -78,6 +78,9 @@ const EDUCATION_VALUES = {
     JOLTAP: 'Сертификат Joltap',
 };
 
+// Лимит блоков «Требования», «Обязанности», «Условия» — как Announcement::SECTION_MAX_LENGTH на сервере.
+const SECTION_MAX_LENGTH = 2500;
+
 const UpdateAnnouncement = ({isAdmin, announcement, specializations }) => {
     const { t, i18n } = useTranslation();
     const [salaryType, setSalaryType] = useState(announcement.salary_type || 'min');
@@ -813,7 +816,7 @@ const UpdateAnnouncement = ({isAdmin, announcement, specializations }) => {
                                 value={data.requirement[0]?.requirement ?? ''}
                                 onChange={(e) => setData('requirement', [{ requirement: e.target.value }])}
                                 autoSize={{ minRows: 3, maxRows: 12 }}
-                                maxLength={1000}
+                                maxLength={SECTION_MAX_LENGTH}
                                 showCount
                                 className='text-sm w-full rounded py-1 border border-gray-300'
                             />
@@ -834,7 +837,7 @@ const UpdateAnnouncement = ({isAdmin, announcement, specializations }) => {
                                 value={data.responsibility[0]?.responsibility ?? ''}
                                 onChange={(e) => setData('responsibility', [{ responsibility: e.target.value }])}
                                 autoSize={{ minRows: 3, maxRows: 12 }}
-                                maxLength={1000}
+                                maxLength={SECTION_MAX_LENGTH}
                                 showCount
                                 className='text-sm rounded py-1 border border-gray-300'
                             />
@@ -855,7 +858,7 @@ const UpdateAnnouncement = ({isAdmin, announcement, specializations }) => {
                                 value={data.condition[0]?.condition ?? ''}
                                 onChange={(e) => setData('condition', [{ condition: e.target.value }])}
                                 autoSize={{ minRows: 3, maxRows: 12 }}
-                                maxLength={1000}
+                                maxLength={SECTION_MAX_LENGTH}
                                 showCount
                                 className='text-sm rounded py-1 border border-gray-300'
                             />

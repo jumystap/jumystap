@@ -72,6 +72,9 @@ const EDUCATION_VALUES = {
     JOLTAP: 'Сертификат Joltap',
 };
 
+// Лимит блоков «Требования», «Обязанности», «Условия» — как Announcement::SECTION_MAX_LENGTH на сервере.
+const SECTION_MAX_LENGTH = 2500;
+
 const CreateAnnouncement = ({ specializations }) => {
     const { t, i18n } = useTranslation();
     const [isExactSalary, setIsExactSalary] = useState(false);
@@ -715,7 +718,7 @@ const CreateAnnouncement = ({ specializations }) => {
                                 value={data.requirement[0] ?? ''}
                                 onChange={(e) => setData('requirement', [e.target.value])}
                                 autoSize={{ minRows: 3, maxRows: 12 }}
-                                maxLength={1000}
+                                maxLength={SECTION_MAX_LENGTH}
                                 showCount
                             />
                         </Form.Item>
@@ -738,7 +741,7 @@ const CreateAnnouncement = ({ specializations }) => {
                                 value={data.responsibility[0] ?? ''}
                                 onChange={(e) => setData('responsibility', [e.target.value])}
                                 autoSize={{ minRows: 3, maxRows: 12 }}
-                                maxLength={1000}
+                                maxLength={SECTION_MAX_LENGTH}
                                 showCount
                             />
                         </Form.Item>
@@ -761,7 +764,7 @@ const CreateAnnouncement = ({ specializations }) => {
                                 value={data.condition[0] ?? ''}
                                 onChange={(e) => setData('condition', [e.target.value])}
                                 autoSize={{ minRows: 3, maxRows: 12 }}
-                                maxLength={1000}
+                                maxLength={SECTION_MAX_LENGTH}
                                 showCount
                             />
                         </Form.Item>

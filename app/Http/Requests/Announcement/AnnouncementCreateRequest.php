@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Announcement;
 
+use App\Models\Announcement;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -75,11 +76,11 @@ class AnnouncementCreateRequest extends FormRequest
             'cost_min' => 'nullable|numeric',
             'cost_max' => 'nullable|numeric',
             'responsibility' => 'required|array', // Single cohesive block, required
-            'responsibility.*' => 'required|string|max:1000',
+            'responsibility.*' => 'required|string|max:'.Announcement::SECTION_MAX_LENGTH,
             'requirement' => 'required|array', // Single cohesive block, required
-            'requirement.*' => 'required|string|max:1000',
+            'requirement.*' => 'required|string|max:'.Announcement::SECTION_MAX_LENGTH,
             'condition' => 'required|array', // Single cohesive block, required
-            'condition.*' => 'required|string|max:1000',
+            'condition.*' => 'required|string|max:'.Announcement::SECTION_MAX_LENGTH,
             'phone' => 'nullable|digits:11',
         ];
 
