@@ -3,10 +3,13 @@
 namespace App\Telegram;
 
 use App\Enums\AnnouncementStatus;
+use App\Enums\IncidentStatus;
 use App\Enums\ResumeStatus;
 use App\Models\Announcement;
+use App\Models\Incident;
 use App\Models\TelegramAdmin;
 use App\Models\UserResume;
+use App\Services\Monitoring\IncidentService;
 use DefStudio\Telegraph\Handlers\WebhookHandler;
 use DefStudio\Telegraph\Models\TelegraphChat;
 use DefStudio\Telegraph\Facades\Telegraph;
@@ -144,5 +147,50 @@ class Handler extends WebhookHandler
             Log::error('Failed to reject the resume.', ['resume_id' => $id ?? null, 'error' => $e->getMessage()]);
             return response()->json(['status' => 'error', 'message' => 'Failed to reject the resume.'], 500);
         }
+    }
+
+    /** Кнопка «🛠 В работу» под сообщением бота мониторинга. */
+    public function incidentProgress(): void
+    {
+        $this->changeIncidentStatus(IncidentStatus::IN_PROGRESS);
+    }
+
+    /** Кнопка «✅ Устранено» под сообщением бота мониторинга. */
+    public function incidentResolve(): void
+    {
+        $this->changeIncidentStatus(IncidentStatus::RESOLVED);
+    }
+
+    private function changeIncidentStatus(IncidentStatus $status): void
+    {
+        // Только нажатие кнопки — не текстовая команда /incidentResolve в чате.
+        if (! $this->callbackQuery) {
+            return;
+        }
+
+        // Колбэки из незнакомых чатов telegraph пропускает (allow_callback_queries_from_unknown_chats),
+        // поэтому статус меняем только из группы ответственных.
+        $alertsChatId = (string) config('monitoring.alerts_chat_id');
+        $chatId = (string) $this->callbackQuery->message()?->chat()?->id();
+
+        if ($alertsChatId === '' || $chatId !== $alertsChatId) {
+            $this->reply('Недоступно в этом чате');
+
+            return;
+        }
+
+        $incident = Incident::find((int) $this->data->get('id'));
+
+        if (! $incident) {
+            $this->reply('Инцидент не найден');
+
+            return;
+        }
+
+        $from = $this->callbackQuery->from();
+        $who = $from->username() !== '' ? '@'.$from->username() : $from->firstName();
+
+        app(IncidentService::class)->changeStatus($incident, $status, $who.' (Telegram)');
+        $this->reply('Статус: '.$status->label());
     }
 }

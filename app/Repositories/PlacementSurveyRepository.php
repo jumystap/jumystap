@@ -13,6 +13,13 @@ class PlacementSurveyRepository
         return PlacementSurvey::query()->create($data);
     }
 
+    public function latestCreatedAt(): ?\Carbon\CarbonInterface
+    {
+        $latest = PlacementSurvey::query()->max('created_at');
+
+        return $latest ? now()->parse($latest) : null;
+    }
+
     public function paginateForAdmin(int $perPage = 100): LengthAwarePaginator
     {
         return PlacementSurvey::query()

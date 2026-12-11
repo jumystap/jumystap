@@ -24,5 +24,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        // Бот обнаружения ошибок: каждое необработанное исключение (ошибка 500, упавшая
+        // команда или задача) — инцидент в Telegram. 404/419/валидация сюда не попадают:
+        // Laravel их не репортит. Стандартное логирование при этом сохраняется.
+        $exceptions->report(function (Throwable $exception) {
+            app(\App\Services\Monitoring\IncidentService::class)->reportException($exception);
+        });
     })->create();

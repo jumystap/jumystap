@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PlacementSurvey;
 use App\Repositories\PlacementSurveyRepository;
+use App\Services\Monitoring\SiteMonitor;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
@@ -16,11 +17,17 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PlacementSurveyService
 {
-    public function __construct(private PlacementSurveyRepository $placementSurveyRepository) {}
+    public function __construct(
+        private PlacementSurveyRepository $placementSurveyRepository,
+        private SiteMonitor $siteMonitor
+    ) {}
 
     public function submit(array $data): PlacementSurvey
     {
-        return $this->placementSurveyRepository->create($data);
+        $survey = $this->placementSurveyRepository->create($data);
+        $this->siteMonitor->surveySubmitted();
+
+        return $survey;
     }
 
     public function paginateForAdmin(int $perPage = 100): LengthAwarePaginator

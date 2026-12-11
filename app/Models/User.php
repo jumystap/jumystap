@@ -55,6 +55,7 @@ class User extends Authenticatable
         'description',
         'rating_count',
         'source',
+        'registration_ip',
         'is_graduate',
         'is_blocked',
         'fixed'

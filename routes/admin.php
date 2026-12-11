@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdController;
 use App\Http\Controllers\Admin\ApplicationCourseController;
 use App\Http\Controllers\Admin\FaqController;
 use App\Http\Controllers\Admin\FeedbackApplicationController;
+use App\Http\Controllers\Admin\IncidentController;
 use App\Http\Controllers\Admin\PlacementSurveyController;
 use App\Http\Controllers\Admin\ResumeController;
 use App\Http\Controllers\Admin\AnalyticController;
@@ -70,6 +71,8 @@ Route::prefix('admin')->name('admin.')->middleware(AdminMiddleware::class)->grou
     });
 
     Route::get('codes', [\App\Http\Controllers\Admin\CodeController::class, 'index'])->name('codes.index');
+    Route::get('incidents', [IncidentController::class, 'index'])->name('incidents.index');
+    Route::post('incidents/{incident}/status', [IncidentController::class, 'updateStatus'])->name('incidents.status');
     Route::get('feedback-applications', [FeedbackApplicationController::class, 'index'])
         ->name('feedback-applications.index');
     Route::get('placement-surveys/export', [PlacementSurveyController::class, 'export'])

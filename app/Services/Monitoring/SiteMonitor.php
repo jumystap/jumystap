@@ -1,0 +1,216 @@
+<?php
+
+namespace App\Services\Monitoring;
+
+use App\Enums\IncidentSeverity;
+use App\Models\FeedbackApplication;
+use App\Models\User;
+use App\Repositories\FeedbackApplicationRepository;
+use App\Repositories\PlacementSurveyRepository;
+use App\Repositories\UserRepository;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Throwable;
+
+/**
+ * Детекторы бота обнаружения ошибок. Счётчики «N событий за окно» держим в RateLimiter
+ * (кэш), а не в отдельной таблице: нужен только факт превышения порога. Пороги — в
+ * config/monitoring.php. Ничего не блокирует — только сообщает через IncidentService.
+ */
+class SiteMonitor
+{
+    public function __construct(
+        private IncidentService $incidentService,
+        private UserRepository $userRepository,
+        private FeedbackApplicationRepository $feedbackApplicationRepository,
+        private PlacementSurveyRepository $placementSurveyRepository
+    ) {}
+
+    public function loginFailed(Request $request, ?string $phone): void
+    {
+        $config = config('monitoring.failed_logins');
+        $window = $config['window_minutes'];
+        $ip = (string) $request->ip();
+
+        $ipAttempts = $this->hit('monitoring:login-failed:ip:'.$ip, $window);
+
+        if ($ipAttempts >= $config['per_ip']) {
+            $this->incidentService->report(
+                'failed_logins_ip',
+                IncidentSeverity::HIGH,
+                'Много неудачных входов с одного IP',
+                "{$ipAttempts} неудачных попыток входа за {$window} мин. с одного IP — возможен подбор паролей.",
+                ['section' => 'POST /login', 'ip' => $ip],
+                'failed_logins_ip|'.$ip
+            );
+        }
+
+        if (blank($phone)) {
+            return;
+        }
+
+        $phoneAttempts = $this->hit('monitoring:login-failed:phone:'.sha1($phone), $window);
+
+        if ($phoneAttempts >= $config['per_phone']) {
+            $userId = $this->userRepository->findIdByPhone($phone);
+
+            $this->incidentService->report(
+                'failed_logins_account',
+                IncidentSeverity::MEDIUM,
+                'Многократные неудачные входы в один аккаунт',
+                "{$phoneAttempts} неудачных попыток входа за {$window} мин. для номера ".$this->maskPhone($phone)
+                    .($userId ? '' : ' (такого аккаунта нет)').'.',
+                ['section' => 'POST /login', 'ip' => $ip, 'user_id' => $userId],
+                'failed_logins_account|'.sha1($phone)
+            );
+        }
+    }
+
+    public function registrationFailed(): void
+    {
+        $config = config('monitoring.failed_registrations');
+        $window = $config['window_minutes'];
+        $failures = $this->hit('monitoring:registration-failed', $window);
+
+        if ($failures >= $config['limit']) {
+            $this->incidentService->report(
+                'failed_registrations_spike',
+                IncidentSeverity::MEDIUM,
+                'Резкий рост неудачных регистраций',
+                "{$failures} неудачных попыток регистрации за {$window} мин. по сайту — проверьте форму и SMS-коды.",
+                ['section' => 'POST /register'],
+                'failed_registrations_spike'
+            );
+        }
+    }
+
+    public function registrationError(Request $request, Throwable $exception): void
+    {
+        $this->registrationFailed();
+
+        $this->incidentService->report(
+            'registration_error',
+            IncidentSeverity::HIGH,
+            'Ошибка регистрации',
+            class_basename($exception).': '.mb_strimwidth($exception->getMessage(), 0, 500, '…'),
+            ['section' => 'POST /register', 'ip' => $request->ip()],
+            'registration_error|'.$exception::class.'|'.$exception->getLine()
+        );
+    }
+
+    public function registered(User $user, Request $request): void
+    {
+        $ip = (string) $request->ip();
+
+        if ($ip === '') {
+            return;
+        }
+
+        $config = config('monitoring.registrations_per_ip');
+        $accounts = $this->userRepository->getRegisteredFromIpSince($ip, now()->subMinutes($config['window_minutes']));
+
+        if ($accounts->count() < $config['limit']) {
+            return;
+        }
+
+        $this->incidentService->report(
+            'mass_registration_ip',
+            IncidentSeverity::HIGH,
+            'Массовая регистрация аккаунтов с одного IP',
+            $accounts->count()." аккаунтов за {$config['window_minutes']} мин.: "
+                .$accounts->take(10)->map(fn (User $account) => "#{$account->id} {$account->name}")->implode(', ')
+                .'. Возможен NAT мобильного оператора — проверьте аккаунты в админке.',
+            ['section' => 'POST /register', 'ip' => $ip, 'user_id' => $user->id, 'extra' => ['user_ids' => $accounts->pluck('id')->all()]],
+            'mass_registration_ip|'.$ip
+        );
+    }
+
+    public function applicationSubmitted(FeedbackApplication $application): void
+    {
+        $since = now()->subMinutes(config('monitoring.duplicate_application_minutes'));
+
+        if ($this->feedbackApplicationRepository->hasDuplicateSince($application, $since)) {
+            $this->incidentService->report(
+                'application_duplicate',
+                IncidentSeverity::LOW,
+                'Дублирование заявок на курсы',
+                "Повторная одинаковая заявка #{$application->id} (тот же телефон и курсы) — возможна двойная отправка формы.",
+                ['section' => 'POST /feedback-applications', 'extra' => ['application_id' => $application->id]],
+                'application_duplicate|'.now()->toDateString()
+            );
+        }
+
+        // Заявки снова идут — тревога «нет заявок» больше не актуальна.
+        $this->incidentService->resolveIfOpen('no_new_feedback_applications', 'появилась новая заявка');
+    }
+
+    public function applicationNotDelivered(FeedbackApplication $application, string $reason): void
+    {
+        $this->incidentService->report(
+            'application_not_delivered',
+            IncidentSeverity::HIGH,
+            'Заявка на курсы не отправлена в Telegram',
+            "Заявка #{$application->id} сохранена на сайте (админка → «Заявки»), но в чат заявок не ушла: {$reason}",
+            ['section' => 'POST /feedback-applications', 'extra' => ['application_id' => $application->id]],
+            'application_not_delivered|'.$reason
+        );
+    }
+
+    public function surveySubmitted(): void
+    {
+        $this->incidentService->resolveIfOpen('no_new_placement_surveys', 'появился новый ответ');
+    }
+
+    /**
+     * Ежедневно: неделя без заявок на курсы или без ответов опроса «Нашли работу?».
+     */
+    public function checkApplicationFlow(): void
+    {
+        $days = config('monitoring.no_new_applications_days');
+        $threshold = now()->subDays($days);
+
+        $flows = [
+            'no_new_feedback_applications' => [
+                'title' => 'Нет новых заявок на курсы',
+                'latest' => $this->feedbackApplicationRepository->latestCreatedAt(),
+                'section' => 'Баннер «Оставить заявку»',
+            ],
+            'no_new_placement_surveys' => [
+                'title' => 'Нет новых ответов опроса «Нашли работу?»',
+                'latest' => $this->placementSurveyRepository->latestCreatedAt(),
+                'section' => 'Баннер опроса «Нашли работу?»',
+            ],
+        ];
+
+        foreach ($flows as $fingerprint => $flow) {
+            if ($flow['latest'] && $flow['latest']->greaterThanOrEqualTo($threshold)) {
+                $this->incidentService->resolveIfOpen($fingerprint, 'новые заявки появились');
+
+                continue;
+            }
+
+            $last = $flow['latest']?->timezone(config('app.timezone'))->format('d.m.Y H:i') ?? 'ни одной';
+
+            $this->incidentService->report(
+                $fingerprint,
+                IncidentSeverity::MEDIUM,
+                $flow['title'],
+                "Больше {$days} дней без новых записей (последняя: {$last}). Проверьте, виден ли баннер и работает ли форма.",
+                ['section' => $flow['section']],
+                $fingerprint
+            );
+        }
+    }
+
+    private function hit(string $key, int $windowMinutes): int
+    {
+        return RateLimiter::hit($key, $windowMinutes * 60);
+    }
+
+    private function maskPhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone);
+
+        return strlen($digits) > 4 ? str_repeat('•', strlen($digits) - 4).substr($digits, -4) : '••••';
+    }
+}

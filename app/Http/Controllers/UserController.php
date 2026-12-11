@@ -12,6 +12,7 @@ use App\Models\Response;
 use App\Models\User;
 use App\Models\UserResume;
 use App\Services\AnnouncementService;
+use App\Services\Monitoring\SiteMonitor;
 use App\Services\UserService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\RedirectResponse as SymfonyRedirectResponse;
 
@@ -28,10 +30,13 @@ class UserController extends Controller
 
     protected $announcementService;
 
-    public function __construct(UserService $userService, AnnouncementService $announcementService)
+    protected $siteMonitor;
+
+    public function __construct(UserService $userService, AnnouncementService $announcementService, SiteMonitor $siteMonitor)
     {
         $this->userService = $userService;
         $this->announcementService = $announcementService;
+        $this->siteMonitor = $siteMonitor;
     }
 
     public function index(Request $request): mixed
@@ -86,6 +91,8 @@ class UserController extends Controller
                 return redirect()->back();
             }
         } else {
+            $this->siteMonitor->loginFailed($request, $request->input('phone'));
+
             return redirect()
                 ->back()
                 ->withErrors([
@@ -109,30 +116,37 @@ class UserController extends Controller
     {
         Log::info('Store user request received', $request->all());
 
-        $validated = $request->validate([
-            'phone' => 'required|string|unique:users,phone',
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string',
-            'role' => 'required',
-            'date_of_birth' => [
-                'nullable',
-                'date',
-                function ($attribute, $value, $fail) {
-                    $age = Carbon::parse($value)->age;
+        // Неудачные регистрации считает бот мониторинга: резкий рост — сигнал о сломанной форме.
+        try {
+            $validated = $request->validate([
+                'phone' => 'required|string|unique:users,phone',
+                'name' => 'required|string|max:255',
+                'email' => 'required|string|email|max:255|unique:users',
+                'password' => 'required|string',
+                'role' => 'required',
+                'date_of_birth' => [
+                    'nullable',
+                    'date',
+                    function ($attribute, $value, $fail) {
+                        $age = Carbon::parse($value)->age;
 
-                    if ($age < 16 || $age > 70) {
-                        $fail('Возраст должен быть от 16 до 70 лет.');
-                    }
-                },
-            ],
-            'gender' => 'nullable',
-            'description' => 'nullable|string|max:3000',
-            'source' => 'nullable|string',
-            'ipStatus1' => 'nullable|in:no,yes',
-            'ipStatus2' => 'nullable|in:no,yes',
-            'ipStatus3' => 'nullable|in:no,yes',
-        ]);
+                        if ($age < 16 || $age > 70) {
+                            $fail('Возраст должен быть от 16 до 70 лет.');
+                        }
+                    },
+                ],
+                'gender' => 'nullable',
+                'description' => 'nullable|string|max:3000',
+                'source' => 'nullable|string',
+                'ipStatus1' => 'nullable|in:no,yes',
+                'ipStatus2' => 'nullable|in:no,yes',
+                'ipStatus3' => 'nullable|in:no,yes',
+            ]);
+        } catch (ValidationException $e) {
+            $this->siteMonitor->registrationFailed();
+
+            throw $e;
+        }
 
         if (str_contains($validated['email'], '@noemail.local')) {
             $validated['email'] = 'noemail@noemail.local';
@@ -141,8 +155,10 @@ class UserController extends Controller
         unset($validated['ipStatus1'], $validated['ipStatus2'], $validated['ipStatus3']);
 
         try {
+            $validated['registration_ip'] = $request->ip();
             $user = $this->userService->storeUser($validated);
             Auth::login($user);
+            $this->siteMonitor->registered($user, $request);
 
             $redirectTo = $this->localRedirectPath($request->input('redirect'));
             if ($redirectTo) {
@@ -151,6 +167,8 @@ class UserController extends Controller
 
             return redirect('/profile');
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            $this->siteMonitor->registrationFailed();
+
             // Race: phone passed unique validation but a concurrent request
             // inserted it first. Surface a clean field error, not a logged 500.
             return redirect()
@@ -161,6 +179,7 @@ class UserController extends Controller
                 ->withInput();
         } catch (\Exception $e) {
             Log::error('Error creating user', ['exception' => $e]);
+            $this->siteMonitor->registrationError($request, $e);
 
             return redirect()
                 ->back()

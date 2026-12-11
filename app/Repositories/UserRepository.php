@@ -188,6 +188,23 @@ class UserRepository
         ]);
     }
 
+    public function findIdByPhone(string $phone): ?int
+    {
+        return User::query()->where('phone', $phone)->value('id');
+    }
+
+    /**
+     * Аккаунты, зарегистрированные с этого IP начиная с $since (для бота мониторинга).
+     */
+    public function getRegisteredFromIpSince(string $ip, \Carbon\CarbonInterface $since): \Illuminate\Support\Collection
+    {
+        return User::query()
+            ->where('registration_ip', $ip)
+            ->where('created_at', '>=', $since)
+            ->latest('id')
+            ->get(['id', 'name', 'created_at']);
+    }
+
     public function findUserById($id)
     {
         return User::with(['profession', 'portfolio'])->findOrFail($id);
