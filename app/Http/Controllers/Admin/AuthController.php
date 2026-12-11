@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Monitoring\AdminMonitor;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
@@ -13,6 +14,8 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    public function __construct(private AdminMonitor $adminMonitor) {}
+
     public function showLoginForm(): View|Factory|Application
     {
         return view('admin.login');
@@ -27,8 +30,12 @@ class AuthController extends Controller
 
         $credentials = $request->only('email', 'password');
         if (Auth::attempt($credentials)) {
+            $this->adminMonitor->loginSucceeded($request, Auth::user());
+
             return redirect()->intended(route('admin.index'));
         }
+
+        $this->adminMonitor->loginFailed($request);
 
         throw ValidationException::withMessages([
             'email' => [trans('auth.failed')],

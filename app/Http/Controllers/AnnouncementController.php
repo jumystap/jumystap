@@ -20,6 +20,7 @@ use App\Models\SpecializationCategory;
 use App\Models\TelegramAdmin;
 use App\Models\User;
 use App\Services\AnnouncementService;
+use App\Services\Monitoring\ActivityMonitor;
 use DefStudio\Telegraph\Facades\Telegraph;
 use DefStudio\Telegraph\Keyboard\Button;
 use DefStudio\Telegraph\Keyboard\Keyboard;
@@ -38,9 +39,12 @@ class AnnouncementController extends Controller
 {
     protected $announcementService;
 
-    public function __construct(AnnouncementService $announcementService)
+    protected $activityMonitor;
+
+    public function __construct(AnnouncementService $announcementService, ActivityMonitor $activityMonitor)
     {
         $this->announcementService = $announcementService;
+        $this->activityMonitor = $activityMonitor;
     }
 
     public function suggest(Request $request): mixed
@@ -477,6 +481,8 @@ class AnnouncementController extends Controller
         try {
             $url = $this->announcementService->respondToAnnouncement((int) $request->user()->id, $announcement_id);
         } catch (TooManyRequestsHttpException $e) {
+            $this->activityMonitor->dailyLimitReached($request, 'responses');
+
             // Из интерфейса (Inertia) — обычная ошибка формы, её показывает уведомление;
             // иначе страница 429 открылась бы во всплывающем окне Inertia.
             if ($request->inertia()) {

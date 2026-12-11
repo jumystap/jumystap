@@ -145,7 +145,7 @@ The product is bilingual: Russian and Kazakh. Kazakh is spelled differently per 
 ### Integrations
 
 - **Telegram** (`defstudio/telegraph`): webhook `POST /telegram/webhook` → `app/Telegram/Handler.php`. New vacancies get status `ON_MODERATION` and are sent to `TelegramAdmin` chats with Accept/Reject buttons (Handler sets `ACTIVE`/`BLOCKED`); resumes are moderated the same way, in `TELEGRAM_RESUME_MODERATION_CHAT_ID` when set.
-- **Monitoring bot**: incidents (`app/Services/Monitoring`, `/admin/incidents`) go to `TELEGRAM_ALERTS_CHAT_ID` with status buttons, reminders and a weekly digest; the external uptime watcher lives in `tools/uptime-watcher/`. Details: `.ai/docs/monitoring.md`.
+- **Monitoring bot**: incidents (`app/Services/Monitoring`, `/admin/incidents`) go to `TELEGRAM_ALERTS_CHAT_ID` with status buttons, reminders and a weekly digest; admin actions are logged to `admin_actions` (`/admin/audit-log`), browser JS errors arrive via `POST /monitoring/client-error`; the external uptime watcher lives in `tools/uptime-watcher/`. Details: `.ai/docs/monitoring.md`.
 - **Bitrix CRM**: certificate sync commands, plus a lookup at registration (`UserService::getCertificates`, failures are swallowed).
 - **SMSC** (SMS codes), **Gender API** (`app:fix-gender`), **Yandex Maps/Geocoder** (`YandexGeocoderService`, `VITE_YANDEX_MAPS_API_KEY`).
 

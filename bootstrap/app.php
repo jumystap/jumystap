@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
             \App\Http\Middleware\BlockedUserLogout::class,
             \App\Http\Middleware\TrackVisits::class,
+            \App\Http\Middleware\MonitorSlowRequests::class,
         ]);
 
         $middleware->validateCsrfTokens(except: [

@@ -26,8 +26,12 @@ class CheckJumystapCommand extends Command
         foreach (['/up', '/', '/announcements'] as $path) {
             $error = $this->probe($base.$path, $slowMs);
             $key = 'jumystap_watch:'.$path;
-            // Две неудачи подряд, чтобы не будить людей из-за одного сбоя сети.
-            $fails = $error ? Cache::increment($key.':fails') : 0;
+            // Две неудачи подряд, чтобы не будить людей из-за одного сбоя сети. Не Cache::increment:
+            // database-кэш не создаёт отсутствующий ключ, и счётчик навсегда остался бы false.
+            $fails = $error ? (int) Cache::get($key.':fails', 0) + 1 : 0;
+            if ($error) {
+                Cache::forever($key.':fails', $fails);
+            }
             $wasDown = Cache::get($key.':down', false);
 
             if ($error && $fails >= 2 && ! $wasDown) {

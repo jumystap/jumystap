@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\AdType;
 use App\Models\AdCategory;
 use App\Services\AdService;
+use App\Services\Monitoring\ActivityMonitor;
 use App\Enums\AdStatus;
 use App\Enums\Roles;
 use App\Models\City;
@@ -17,7 +18,10 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 class AdController extends Controller
 {
-    public function __construct(private readonly AdService $adService)
+    public function __construct(
+        private readonly AdService $adService,
+        private readonly ActivityMonitor $activityMonitor
+    )
     {
     }
 
@@ -108,6 +112,8 @@ class AdController extends Controller
                 'user_agent' => $request->userAgent(),
             ]);
         } catch (TooManyRequestsHttpException $e) {
+            $this->activityMonitor->dailyLimitReached($request, 'ads');
+
             // Из интерфейса (Inertia) — ошибка формы для уведомления, а не страница 429 во всплывающем окне.
             if ($request->inertia()) {
                 return back()->withErrors(['connect' => $e->getMessage()]);

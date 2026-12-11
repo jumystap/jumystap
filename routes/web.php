@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AddressController;
 use App\Http\Controllers\AnalyticController;
+use App\Http\Controllers\ClientErrorController;
 use App\Http\Controllers\AdController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\ApplicationCourseController;
@@ -64,6 +65,11 @@ Route::post('/restore_password', [AuthController::class, 'restorePassword']);
 Route::prefix('analytics')->name('analytics.')->group(function (){
     Route::post('click', [AnalyticController::class, 'create'])->name('click.create');
 });
+
+// Ошибки JavaScript для бота мониторинга (resources/js/utils/errorReporter.js).
+Route::post('/monitoring/client-error', [ClientErrorController::class, 'store'])
+    ->middleware('throttle:30,1')
+    ->name('monitoring.client-error');
 
 Route::prefix('portfolio')->middleware('auth')->group(function() {
     Route::post('/', [PortfolioController::class, 'store'])->name('portfolio.store');

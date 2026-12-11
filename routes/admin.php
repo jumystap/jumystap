@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdController;
 use App\Http\Controllers\Admin\ApplicationCourseController;
+use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\FaqController;
 use App\Http\Controllers\Admin\FeedbackApplicationController;
 use App\Http\Controllers\Admin\IncidentController;
@@ -17,13 +18,14 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\AccountController;
 use App\Http\Middleware\AdminMiddleware;
+use App\Http\Middleware\AuditAdminActions;
 use Illuminate\Support\Facades\Route;
 
 //Route::get('/admin/login', [AdminController::class, 'login']);
 //Route::post('/admin/login', [AdminController::class, 'auth'])->name('admin.login');
 //Route::post('/certificates', [CertificateController::class, 'store']);
 
-Route::prefix('admin')->middleware(AdminMiddleware::class)->group(function () {
+Route::prefix('admin')->middleware([AdminMiddleware::class, AuditAdminActions::class])->group(function () {
     Route::get('/', [AdminController::class, 'employers'])->name('admin.dashboard');
     Route::get('/employees', [AdminController::class, 'employees'])->name('admin.employees');
     Route::get('/employers', [AdminController::class, 'employers'])->name('admin.employers');
@@ -40,7 +42,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 });
 
-Route::prefix('admin')->name('admin.')->middleware(AdminMiddleware::class)->group(function () {
+Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, AuditAdminActions::class])->group(function () {
     Route::group(['prefix' => '/account', 'as' => 'account.'], function () {
         Route::get('/', [AccountController::class, 'index'])->name('index');
         Route::put('/update', [AccountController::class, 'update'])->name('update');
@@ -73,6 +75,7 @@ Route::prefix('admin')->name('admin.')->middleware(AdminMiddleware::class)->grou
     Route::get('codes', [\App\Http\Controllers\Admin\CodeController::class, 'index'])->name('codes.index');
     Route::get('incidents', [IncidentController::class, 'index'])->name('incidents.index');
     Route::post('incidents/{incident}/status', [IncidentController::class, 'updateStatus'])->name('incidents.status');
+    Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
     Route::get('feedback-applications', [FeedbackApplicationController::class, 'index'])
         ->name('feedback-applications.index');
     Route::get('placement-surveys/export', [PlacementSurveyController::class, 'export'])

@@ -15,3 +15,7 @@ Artisan::command('inspire', function () {
 Schedule::command('app:monitoring:remind')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('app:monitoring:check-applications')->dailyAt('10:00');
 Schedule::command('app:monitoring:weekly-digest')->weeklyOn(1, '09:00');
+Schedule::command('app:monitoring:check-activity')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('app:monitoring:check-sections')->everyFiveMinutes()->withoutOverlapping();
+// Журнал действий в админке хранится monitoring.admin.audit_retention_days дней.
+Schedule::command('model:prune', ['--model' => [\App\Models\AdminAction::class]])->dailyAt('03:30');

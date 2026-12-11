@@ -42,4 +42,73 @@ return [
 
     // Нет новых заявок / ответов опроса столько дней — тревога.
     'no_new_applications_days' => 7,
+
+    // Активность по таблице visits: запросы одного пользователя / одного IP без входа
+    // между проверками (раз в 5 минут). Если проверки не было дольше max_gap — окно сбрасывается.
+    // Пороги — с запасом над пиками июня–октября 2026: 62 запроса за 5 мин. у пользователя, 411 у IP.
+    'activity' => [
+        'user_requests' => (int) env('MONITORING_USER_REQUESTS', 150),
+        'guest_ip_requests' => (int) env('MONITORING_GUEST_IP_REQUESTS', 600),
+        'max_gap_minutes' => 30,
+    ],
+
+    // Медленные ответы: count запросов к одному маршруту дольше threshold_ms за окно.
+    'slow_requests' => [
+        'threshold_ms' => (int) env('MONITORING_SLOW_MS', 3000),
+        'count' => (int) env('MONITORING_SLOW_COUNT', 10),
+        'window_minutes' => 15,
+    ],
+
+    // Проверка разделов изнутри (раз в 5 минут), адреса — относительно APP_URL.
+    'sections' => [
+        'paths' => [
+            '/' => 'Главная',
+            '/announcements' => 'Вакансии',
+            '/employees' => 'Соискатели',
+            '/ads' => 'Объявления',
+            '/login' => 'Вход',
+            '/register' => 'Регистрация',
+        ],
+        'timeout_seconds' => 15,
+        'slow_ms' => (int) env('MONITORING_SECTION_SLOW_MS', 5000),
+    ],
+
+    // Ошибки JavaScript в браузере: одна и та же ошибка count раз за окно — инцидент.
+    // Единичные ошибки — обычно расширения браузера и плохая сеть.
+    'client_errors' => [
+        'count' => (int) env('MONITORING_CLIENT_ERRORS', 5),
+        // Отчёты принимаются без входа: с одного адреса можно «насочинять» ошибок. Настоящая
+        // поломка видна многим — нужны отчёты хотя бы с min_ips разных IP.
+        'min_ips' => 2,
+        'window_minutes' => 30,
+        'ignore' => [
+            'ResizeObserver loop',
+            'Script error',
+            'Non-Error promise rejection',
+            'chrome-extension://',
+            'moz-extension://',
+            'safari-extension://',
+            'safari-web-extension://',
+        ],
+    ],
+
+    'admin' => [
+        // Удаления, блокировки и массовые действия одного админа за окно.
+        'destructive_actions' => (int) env('MONITORING_ADMIN_DESTRUCTIVE', 20),
+        'window_minutes' => 10,
+        'exports_per_hour' => (int) env('MONITORING_ADMIN_EXPORTS', 5),
+        'failed_logins' => (int) env('MONITORING_ADMIN_FAILED_LOGINS', 5),
+        'failed_logins_window_minutes' => 15,
+        // Вход с IP, которого у этого админа не было за столько дней.
+        'new_ip_days' => 90,
+        // Действия в это время (часы APP_TIMEZONE) — ночная активность.
+        'night_hours' => [1, 6],
+        // GET-маршруты, просмотр которых тоже пишется в журнал.
+        'audited_reads' => [
+            'admin.codes.index',
+            'admin.placement-surveys.export',
+            'admin.users.info',
+        ],
+        'audit_retention_days' => 365,
+    ],
 ];
