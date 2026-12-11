@@ -11,6 +11,12 @@ return [
     'alerts_chat_id' => env('TELEGRAM_ALERTS_CHAT_ID'),
 
     // Повторное уведомление о нерешённом инциденте, минут; null — без напоминаний.
+    // Не больше per_type новых сообщений одного типа за окно, дальше — одна сводка.
+    'flood' => [
+        'per_type' => (int) env('MONITORING_FLOOD_PER_TYPE', 5),
+        'window_minutes' => 10,
+    ],
+
     'reminder_minutes' => [
         'critical' => (int) env('MONITORING_REMIND_CRITICAL', 60),
         'high' => (int) env('MONITORING_REMIND_HIGH', 240),

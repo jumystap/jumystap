@@ -186,3 +186,49 @@ test('a week without applications raises incidents that close themselves when ap
     $this->artisan('app:monitoring:check-applications');
     expect(incidentsOfType('no_new_feedback_applications'))->toHaveCount(1);
 });
+
+// --- Мониторинг не мешает пользователям ---
+
+test('a login with an array instead of a phone is an ordinary failed login, not a server error', function () {
+    config()->set('monitoring.failed_logins.per_ip', 1);
+
+    $this->post('/login', ['phone' => ['77010000001'], 'password' => 'wrong'])
+        ->assertRedirect()
+        ->assertSessionHasErrors();
+
+    expect(incidentsOfType('server_error'))->toBeEmpty()
+        // И попытка всё равно посчитана по IP.
+        ->and(incidentsOfType('failed_logins_ip'))->toHaveCount(1);
+});
+
+test('guessing random phone numbers does not open an incident per number', function () {
+    config()->set('monitoring.failed_logins.per_phone', 2);
+    config()->set('monitoring.failed_logins.per_ip', 1000);
+
+    foreach (['77010000101', '77010000102', '77010000103'] as $phone) {
+        foreach (range(1, 3) as $attempt) {
+            $this->post('/login', ['phone' => $phone, 'password' => 'wrong']);
+        }
+    }
+
+    expect(incidentsOfType('failed_logins_account'))->toBeEmpty();
+});
+
+test('registration still succeeds when a monitoring check fails', function () {
+    $this->partialMock(App\Repositories\UserRepository::class)
+        ->shouldReceive('getRegisteredFromIpSince')
+        ->andThrow(new RuntimeException('cache table is locked'));
+
+    $this->post('/register', registrationPayload('77070000555'))->assertRedirect('/profile');
+
+    $this->assertAuthenticated();
+    expect(User::query()->where('phone', '77070000555')->exists())->toBeTrue();
+});
+
+test('the registration IP never reaches public pages', function () {
+    $seeker = User::factory()->role(Roles::EMPLOYEE)->create(['registration_ip' => '203.0.113.200']);
+
+    expect($seeker->toArray())->not->toHaveKey('registration_ip');
+    $this->get('/employees')->assertOk()->assertDontSee('203.0.113.200');
+    $this->get('/user/'.$seeker->id)->assertOk()->assertDontSee('203.0.113.200');
+});

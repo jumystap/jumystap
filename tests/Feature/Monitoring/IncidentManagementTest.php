@@ -106,3 +106,26 @@ test('only staff can see and change incidents', function () {
 
     expect($incident->fresh()->status)->toBe(IncidentStatus::DETECTED);
 });
+
+test('an old "in progress" button does not reopen a resolved incident', function () {
+    $incident = managedIncident();
+    pressIncidentButton('incidentResolve', $incident->id, '-100777')->assertSuccessful();
+
+    pressIncidentButton('incidentProgress', $incident->id, '-100777')->assertSuccessful();
+
+    expect($incident->fresh()->status)->toBe(IncidentStatus::RESOLVED)
+        ->and($incident->fresh()->resolved_at)->not->toBeNull();
+    Telegraph::assertRepliedWebhook('Уже: Устранена');
+});
+
+test('the incidents page cannot move an incident back to "detected"', function () {
+    $admin = User::factory()->role(Roles::ADMIN)->create();
+    $incident = managedIncident();
+    app(IncidentService::class)->changeStatus($incident, IncidentStatus::IN_PROGRESS, 'тест');
+
+    $this->actingAs($admin)
+        ->post("/admin/incidents/{$incident->id}/status", ['status' => 'detected'])
+        ->assertSessionHasErrors('status');
+
+    expect($incident->fresh()->status)->toBe(IncidentStatus::IN_PROGRESS);
+});

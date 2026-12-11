@@ -34,14 +34,19 @@ class CheckJumystapCommand extends Command
             }
             $wasDown = Cache::get($key.':down', false);
 
+            // Состояние меняем, только когда сообщение ушло: иначе тревога потерялась бы
+            // навсегда, а так повторится через минуту.
             if ($error && $fails >= 2 && ! $wasDown) {
-                Cache::forever($key.':down', true);
-                $this->notify("🔴 <b>Сайт недоступен</b>\n{$base}{$path}\n{$error}");
+                $title = str_starts_with($error, 'Медленно') ? '🟡 <b>Сайт отвечает медленно</b>' : '🔴 <b>Сайт недоступен</b>';
+
+                if ($this->notify("{$title}\n{$base}{$path}\n".e($error))) {
+                    Cache::forever($key.':down', true);
+                }
             } elseif (! $error) {
                 Cache::forget($key.':fails');
-                if ($wasDown) {
+
+                if ($wasDown && $this->notify("✅ <b>Сайт снова доступен</b>\n{$base}{$path}")) {
                     Cache::forget($key.':down');
-                    $this->notify("✅ <b>Сайт снова доступен</b>\n{$base}{$path}");
                 }
             }
 
@@ -61,14 +66,15 @@ class CheckJumystapCommand extends Command
             return 'Нет ответа: '.$e->getMessage();
         }
 
-        if (! $response->successful()) {
+        // Редирект (например, на https) — сайт отвечает.
+        if (! $response->successful() && ! $response->redirect()) {
             return 'HTTP '.$response->status();
         }
 
         return $ms > $slowMs ? "Медленно: {$ms} мс" : null;
     }
 
-    private function notify(string $html): void
+    private function notify(string $html): bool
     {
         $token = config('services.jumystap_watch.bot_token');
         $chatId = config('services.jumystap_watch.chat_id');
@@ -76,13 +82,27 @@ class CheckJumystapCommand extends Command
         if (! $token || ! $chatId) {
             $this->error('Не заданы JUMYSTAP_WATCH_BOT_TOKEN / JUMYSTAP_WATCH_CHAT_ID');
 
-            return;
+            return false;
         }
 
-        Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", [
-            'chat_id' => $chatId,
-            'text' => $html,
-            'parse_mode' => 'HTML',
-        ]);
+        try {
+            $response = Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", [
+                'chat_id' => $chatId,
+                'text' => $html,
+                'parse_mode' => 'HTML',
+            ]);
+        } catch (Throwable $e) {
+            $this->error('Telegram недоступен: '.$e->getMessage());
+
+            return false;
+        }
+
+        if (! $response->successful() || ! $response->json('ok')) {
+            $this->error('Telegram отклонил сообщение: '.$response->body());
+
+            return false;
+        }
+
+        return true;
     }
 }

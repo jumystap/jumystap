@@ -10,6 +10,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
@@ -30,9 +31,52 @@ class AdminMonitor
     ) {}
 
     /**
-     * Действие в админке (вызывает middleware AuditAdminActions). Сбой журнала не ломает запрос.
+     * Действие в админке (вызывает middleware AuditAdminActions). Сбой журнала и детекторов
+     * не ломает запрос (IncidentService::quietly).
      */
     public function record(Request $request, int $status): void
+    {
+        $this->incidentService->quietly(fn () => $this->recordAction($request, $status));
+    }
+
+    /**
+     * Любой запрос в админку: раз в сутки на пару «админ — IP» сверяем IP с историей. Так
+     * виден и вход через обычный /login (он пускает в админку любую роль), и чужая сессия.
+     */
+    public function seen(Request $request): void
+    {
+        $this->incidentService->quietly(function () use ($request) {
+            $user = $request->user();
+
+            if (! $user || ! Cache::add($this->seenKey($user, $request), true, now()->addDay())) {
+                return;
+            }
+
+            $this->detectNewIp($request, $user, $request->method().' /'.ltrim($request->path(), '/'));
+            // Запоминаем IP в истории, даже если админ только смотрит списки.
+            $this->store($request, $user->id, 'admin.session', 200);
+        });
+    }
+
+    public function loginSucceeded(Request $request, User $user): void
+    {
+        $this->incidentService->quietly(function () use ($request, $user) {
+            if (! $user->hasRole(Roles::ADMIN) && ! $user->hasRole(Roles::MODERATOR)) {
+                return;
+            }
+
+            $this->detectNewIp($request, $user, 'POST /admin/login');
+            $this->store($request, $user->id, 'admin.login', 200);
+            Cache::put($this->seenKey($user, $request), true, now()->addDay());
+        });
+    }
+
+    public function loginFailed(Request $request): void
+    {
+        $this->incidentService->quietly(fn () => $this->detectFailedLogin($request));
+    }
+
+    private function recordAction(Request $request, int $status): void
     {
         $user = $request->user();
 
@@ -41,8 +85,10 @@ class AdminMonitor
         }
 
         $action = $request->route()?->getName() ?? $request->method().' '.$request->path();
+        // Неудачная валидация тоже отвечает редиректом (302) — отличаем по ошибкам в сессии.
+        $rejected = $request->hasSession() && $request->session()->get('errors')?->any();
 
-        if (! $this->store($request, $user->id, $action, $status)) {
+        if (! $this->store($request, $user->id, $action, $rejected ? 422 : $status)) {
             return;
         }
 
@@ -53,38 +99,36 @@ class AdminMonitor
         }
 
         $this->detectMassDestruction($request, $user, $action);
-        $this->detectPasswordChange($request, $user, $action);
         $this->detectNightActivity($request, $user, $action);
+
+        if (! $rejected) {
+            $this->detectPasswordChange($request, $user, $action);
+        }
     }
 
-    public function loginSucceeded(Request $request, User $user): void
+    private function detectNewIp(Request $request, User $user, string $section): void
     {
-        if (! $user->hasRole(Roles::ADMIN) && ! $user->hasRole(Roles::MODERATOR)) {
+        $ip = (string) $request->ip();
+        $since = now()->subDays(config('monitoring.admin.new_ip_days'));
+
+        // Без истории (первый вход после включения журнала) сравнивать не с чем.
+        if (! $this->adminActionRepository->existsForUser($user->id)
+            || $this->adminActionRepository->userHasIpSince($user->id, $ip, $since)) {
             return;
         }
 
-        $ip = (string) $request->ip();
-        $since = now()->subDays(config('monitoring.admin.new_ip_days'));
-        // Без истории (первый вход после включения журнала) сравнивать не с чем.
-        $isNewIp = $this->adminActionRepository->existsForUser($user->id)
-            && ! $this->adminActionRepository->userHasIpSince($user->id, $ip, $since);
-
-        $this->store($request, $user->id, 'admin.login', 200);
-
-        if ($isNewIp) {
-            $this->incidentService->report(
-                'admin_new_ip',
-                IncidentSeverity::LOW,
-                'Вход в админку с нового IP',
-                "{$this->who($user)} вошёл с IP, которого не было ".config('monitoring.admin.new_ip_days')
-                    .' дней. Если это не он — смените пароль и заблокируйте доступ.',
-                ['section' => 'POST /admin/login', 'user_id' => $user->id, 'ip' => $ip],
-                'admin_new_ip|'.$user->id.'|'.$ip
-            );
-        }
+        $this->incidentService->report(
+            'admin_new_ip',
+            IncidentSeverity::LOW,
+            'Вход в админку с нового IP',
+            "{$this->who($user)} работает с IP, которого не было ".config('monitoring.admin.new_ip_days')
+                .' дней. Если это не он — смените пароль и заблокируйте доступ.',
+            ['section' => $section, 'user_id' => $user->id, 'ip' => $ip],
+            'admin_new_ip|'.$user->id.'|'.$ip
+        );
     }
 
-    public function loginFailed(Request $request): void
+    private function detectFailedLogin(Request $request): void
     {
         $this->store($request, null, 'admin.login.failed', 422);
 
@@ -98,7 +142,7 @@ class AdminMonitor
                 IncidentSeverity::HIGH,
                 'Подбор пароля к админке',
                 "{$attempts} неудачных входов в админку за {$window} мин. с одного IP (последний логин: "
-                    .mb_strimwidth((string) $request->input('email'), 0, 100, '…').').',
+                    .$this->maskLogin($request->input('email')).').',
                 ['section' => 'POST /admin/login', 'ip' => $ip],
                 'admin_failed_logins|'.$ip
             );
@@ -236,6 +280,7 @@ class AdminMonitor
 
             $clean[$key] = match (true) {
                 in_array($key, self::MASKED_KEYS, true) => filled($value) ? '***' : null,
+                $key === 'email' => $this->maskLogin($value),
                 $value instanceof UploadedFile => 'file: '.$value->getClientOriginalName(),
                 is_array($value) => $depth < 2 ? $this->sanitize($value, $depth + 1) : '[…]',
                 is_string($value) => mb_strimwidth($value, 0, 200, '…'),
@@ -244,6 +289,25 @@ class AdminMonitor
         }
 
         return $clean;
+    }
+
+    /**
+     * Пароль, по ошибке введённый в поле логина, не должен попасть в журнал и Telegram.
+     */
+    private function maskLogin(mixed $value): ?string
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        return is_string($value) && filter_var($value, FILTER_VALIDATE_EMAIL)
+            ? mb_strimwidth($value, 0, 100, '…')
+            : '***';
+    }
+
+    private function seenKey(User $user, Request $request): string
+    {
+        return 'monitoring:admin-seen:'.$user->id.':'.sha1((string) $request->ip());
     }
 
     private function who(User $user): string

@@ -5,7 +5,9 @@
 
 ## Ключевые файлы
 - Хендлер: `app/Telegram/Handler.php`.
-- Вебхук: `POST /telegram/webhook` (`routes/web.php`, `Telegraph::handleWebhook()`).
+- Вебхук: `POST /telegraph/{token}/webhook` — маршрут пакета (`config/telegraph.php`). Старый
+  `POST /telegram/webhook` вызывал несуществующий `Telegraph::handleWebhook()` и всегда отвечал 500;
+  удалён 2026-12-11.
 - Конфиг: `config/telegraph.php` (file/cache storage, webhook `/telegraph/{token}/webhook`).
 - Модель: `TelegramAdmin` (chat_id, username зарегистрированных админов).
 

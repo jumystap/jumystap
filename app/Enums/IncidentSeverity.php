@@ -19,6 +19,19 @@ enum IncidentSeverity: string
         };
     }
 
+    /**
+     * Чем выше, тем серьёзнее: по нему повышается важность открытого инцидента.
+     */
+    public function rank(): int
+    {
+        return match ($this) {
+            self::CRITICAL => 4,
+            self::HIGH => 3,
+            self::MEDIUM => 2,
+            self::LOW => 1,
+        };
+    }
+
     public function icon(): string
     {
         return match ($this) {

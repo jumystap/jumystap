@@ -78,10 +78,14 @@ export function installErrorReporter({ http, router, target = window }) {
         const status = error.response?.status;
         const config = error.config ?? {};
 
-        if (GATEWAY_STATUSES.includes(status) && config.url !== REPORT_URL) {
+        // Переходы Inertia идут через тот же axios — их уже сообщил обработчик 'invalid'.
+        const isInertiaVisit = Boolean(config.headers?.['X-Inertia']);
+
+        if (GATEWAY_STATUSES.includes(status) && config.url !== REPORT_URL && !isInertiaVisit) {
+            // Без параметров: иначе один и тот же сбой дробился бы по URL на разные ошибки.
             reportClientError(http, {
                 type: 'http',
-                message: `HTTP ${status} ${String(config.method ?? 'get').toUpperCase()} ${config.url}`,
+                message: `HTTP ${status} ${String(config.method ?? 'get').toUpperCase()} ${String(config.url).split('?')[0]}`,
             });
         }
 

@@ -7,6 +7,9 @@ use App\Models\Incident;
 use DefStudio\Telegraph\Facades\Telegraph;
 use DefStudio\Telegraph\Keyboard\Button;
 use DefStudio\Telegraph\Keyboard\Keyboard;
+use DefStudio\Telegraph\Models\TelegraphBot;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -16,6 +19,8 @@ use Throwable;
  */
 class IncidentNotifier
 {
+    private const BOT_TOKEN_CACHE_KEY = 'monitoring:telegram-bot-token';
+
     public function notifyDetected(Incident $incident): bool
     {
         return $this->send($this->format($incident), $this->keyboard($incident));
@@ -26,6 +31,11 @@ class IncidentNotifier
         $since = $incident->first_seen_at->timezone(config('app.timezone'))->format('d.m.Y H:i');
 
         return $this->send("⏰ <b>Напоминание: не решено с {$since}</b>\n\n".$this->format($incident), $this->keyboard($incident));
+    }
+
+    public function notifyEscalated(Incident $incident): bool
+    {
+        return $this->send("⬆️ <b>Проблема стала серьёзнее</b>\n\n".$this->format($incident), $this->keyboard($incident));
     }
 
     public function notifyStatusChanged(Incident $incident): bool
@@ -42,6 +52,11 @@ class IncidentNotifier
     public function sendText(string $html): bool
     {
         return $this->send($html);
+    }
+
+    public function isConfigured(): bool
+    {
+        return filled(config('monitoring.alerts_chat_id'));
     }
 
     private function format(Incident $incident): string
@@ -105,20 +120,66 @@ class IncidentNotifier
         }
 
         try {
-            $message = Telegraph::chat((string) $chatId)->message($html);
+            $token = $this->botToken();
+
+            if (! $token) {
+                Log::error('Monitoring alert skipped: no Telegram bot token available.');
+
+                return false;
+            }
+
+            // Адреса из описаний (ошибки браузера, URL) не должны разворачиваться в превью.
+            $message = Telegraph::bot($token)->chat((string) $chatId)->message($html)->withoutPreview();
 
             if ($keyboard) {
                 $message = $message->keyboard($keyboard);
             }
 
-            $message->send();
-
-            return true;
+            $response = $message->send();
         } catch (Throwable $exception) {
             Log::error('Failed to send monitoring alert to Telegram.', ['exception' => $exception::class]);
 
             return false;
         }
+
+        // Telegram отвечает отказом без исключения: неверный chat id, бота убрали из группы, лимит.
+        if (! $response->telegraphOk()) {
+            Log::error('Telegram rejected a monitoring alert.', [
+                'status' => $response->status(),
+                'description' => $response->json('description'),
+            ]);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Токен бота лежит в базе (telegraph_bots). Копия — зашифрованно в файловом кэше: тревога
+     * «база недоступна» иначе не ушла бы как раз тогда, когда она нужнее всего.
+     */
+    private function botToken(): ?string
+    {
+        $cache = Cache::store('file');
+
+        try {
+            $token = TelegraphBot::query()->orderBy('id')->value('token');
+        } catch (Throwable) {
+            $token = null;
+        }
+
+        if ($token) {
+            $cached = rescue(fn () => Crypt::decryptString((string) $cache->get(self::BOT_TOKEN_CACHE_KEY)), null, false);
+
+            if ($cached !== $token) {
+                $cache->forever(self::BOT_TOKEN_CACHE_KEY, Crypt::encryptString($token));
+            }
+
+            return $token;
+        }
+
+        return rescue(fn () => Crypt::decryptString((string) $cache->get(self::BOT_TOKEN_CACHE_KEY)), null, false);
     }
 
     private function escape(string $value): string

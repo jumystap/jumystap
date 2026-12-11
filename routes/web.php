@@ -19,7 +19,6 @@ use App\Http\Controllers\ResumeController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\UserResumeController;
 use Illuminate\Support\Facades\Route;
-use DefStudio\Telegraph\Facades\Telegraph;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/terms', [HomeController::class, 'terms']);
@@ -126,10 +125,5 @@ Route::middleware('auth')->group(function () {
     Route::get('/connect/{employee_id}/{announcement_id}', fn (string $employee_id, string $announcement_id) => redirect("/announcement/{$announcement_id}"))->whereNumber('announcement_id');
 });
 
-
-Route::post('/telegram/webhook', function () {
-    Telegraph::handleWebhook();
-    return response()->json(['status' => 'success']);
-});
 
 require __DIR__.'/admin.php';

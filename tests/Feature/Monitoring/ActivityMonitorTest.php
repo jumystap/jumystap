@@ -95,11 +95,13 @@ test('a route that keeps answering slowly raises an incident', function () {
     $this->get('/__monitoring/slow');
     expect(activityIncidents('slow_responses'))->toBeEmpty();
 
-    $this->get('/__monitoring/slow');
+    $this->get('/__monitoring/slow?signature=secret-token');
 
     $incident = activityIncidents('slow_responses')->sole();
     expect($incident->section)->toBe('GET /__monitoring/slow')
-        ->and($incident->severity)->toBe(IncidentSeverity::MEDIUM);
+        ->and($incident->severity)->toBe(IncidentSeverity::MEDIUM)
+        // Подписанные ссылки и токены из адреса в Telegram не уходят.
+        ->and($incident->description)->not->toContain('secret-token');
 });
 
 test('fast responses are not counted', function () {
@@ -191,4 +193,43 @@ test('hitting the daily response or contact limit is reported for the user', fun
     $incidents = activityIncidents('daily_limit_reached');
     expect($incidents)->toHaveCount(2)
         ->and($incidents->pluck('user_id')->unique()->all())->toBe([$user->id]);
+});
+
+test('a section that slows down and then fails is escalated', function () {
+    config()->set('app.url', 'https://jumystap.test');
+    $state = ['ads' => 'slow'];
+    Http::fake(function ($request) use (&$state) {
+        if (! str_ends_with($request->url(), '/ads')) {
+            return Http::response('ok');
+        }
+
+        return $state['ads'] === 'down' ? Http::response('', 502) : Http::response('ok');
+    });
+    config()->set('monitoring.sections.slow_ms', -1); // любой ответ «медленный»
+    $monitor = app(ActivityMonitor::class);
+
+    $monitor->checkSections();
+    $monitor->checkSections();
+    $incident = activityIncidents('section_unavailable')->where('section', 'Объявления (/ads)')->sole();
+    expect($incident->severity)->toBe(IncidentSeverity::MEDIUM)
+        ->and($incident->title)->toBe('Раздел «Объявления» открывается медленно');
+
+    $state['ads'] = 'down';
+    config()->set('monitoring.sections.slow_ms', 5000);
+    $monitor->checkSections();
+
+    expect($incident->fresh()->severity)->toBe(IncidentSeverity::HIGH)
+        ->and($incident->fresh()->title)->toBe('Раздел «Объявления» недоступен');
+    Telegraph::assertSent('Проблема стала серьёзнее', exact: false);
+});
+
+test('a section answering with a redirect is available', function () {
+    config()->set('app.url', 'http://jumystap.test');
+    Http::fake(fn () => Http::response('', 301, ['Location' => 'https://jumystap.test/']));
+
+    $results = app(ActivityMonitor::class)->checkSections();
+    app(ActivityMonitor::class)->checkSections();
+
+    expect(array_unique(array_values($results)))->toBe(['ok'])
+        ->and(activityIncidents('section_unavailable'))->toBeEmpty();
 });

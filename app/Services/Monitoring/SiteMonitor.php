@@ -26,7 +26,48 @@ class SiteMonitor
         private PlacementSurveyRepository $placementSurveyRepository
     ) {}
 
-    public function loginFailed(Request $request, ?string $phone): void
+    /**
+     * Вызовы из запросов пользователей: любая ошибка детектора глушится (IncidentService::quietly).
+     */
+    public function loginFailed(Request $request, mixed $phone): void
+    {
+        // phone[]=… проходит в Auth::attempt как whereIn — здесь такое просто не считаем по номеру.
+        $this->incidentService->quietly(fn () => $this->detectFailedLogin($request, is_string($phone) ? $phone : null));
+    }
+
+    public function registrationFailed(): void
+    {
+        $this->incidentService->quietly(fn () => $this->detectFailedRegistration());
+    }
+
+    public function registrationError(Request $request, Throwable $exception): void
+    {
+        $this->incidentService->quietly(fn () => $this->detectRegistrationError($request, $exception));
+    }
+
+    public function registered(User $user, Request $request): void
+    {
+        $this->incidentService->quietly(fn () => $this->detectMassRegistration($user, $request));
+    }
+
+    public function applicationSubmitted(FeedbackApplication $application): void
+    {
+        $this->incidentService->quietly(fn () => $this->detectDuplicateApplication($application));
+    }
+
+    public function applicationNotDelivered(FeedbackApplication $application, string $reason): void
+    {
+        $this->incidentService->quietly(fn () => $this->reportUndeliveredApplication($application, $reason));
+    }
+
+    public function surveySubmitted(): void
+    {
+        $this->incidentService->quietly(
+            fn () => $this->incidentService->resolveIfOpen('no_new_placement_surveys', 'появился новый ответ')
+        );
+    }
+
+    private function detectFailedLogin(Request $request, ?string $phone): void
     {
         $config = config('monitoring.failed_logins');
         $window = $config['window_minutes'];
@@ -49,24 +90,29 @@ class SiteMonitor
             return;
         }
 
-        $phoneAttempts = $this->hit('monitoring:login-failed:phone:'.sha1($phone), $window);
+        // Только существующие аккаунты: перебор случайных номеров иначе давал бы по инциденту
+        // на номер, а его и так видно по счётчику на IP выше.
+        $userId = $this->userRepository->findIdByPhone($phone);
+
+        if (! $userId) {
+            return;
+        }
+
+        $phoneAttempts = $this->hit('monitoring:login-failed:account:'.$userId, $window);
 
         if ($phoneAttempts >= $config['per_phone']) {
-            $userId = $this->userRepository->findIdByPhone($phone);
-
             $this->incidentService->report(
                 'failed_logins_account',
                 IncidentSeverity::MEDIUM,
                 'Многократные неудачные входы в один аккаунт',
-                "{$phoneAttempts} неудачных попыток входа за {$window} мин. для номера ".$this->maskPhone($phone)
-                    .($userId ? '' : ' (такого аккаунта нет)').'.',
+                "{$phoneAttempts} неудачных попыток входа за {$window} мин. для номера ".$this->maskPhone($phone).'.',
                 ['section' => 'POST /login', 'ip' => $ip, 'user_id' => $userId],
-                'failed_logins_account|'.sha1($phone)
+                'failed_logins_account|'.$userId
             );
         }
     }
 
-    public function registrationFailed(): void
+    private function detectFailedRegistration(): void
     {
         $config = config('monitoring.failed_registrations');
         $window = $config['window_minutes'];
@@ -84,21 +130,21 @@ class SiteMonitor
         }
     }
 
-    public function registrationError(Request $request, Throwable $exception): void
+    private function detectRegistrationError(Request $request, Throwable $exception): void
     {
-        $this->registrationFailed();
+        $this->detectFailedRegistration();
 
         $this->incidentService->report(
             'registration_error',
             IncidentSeverity::HIGH,
             'Ошибка регистрации',
-            class_basename($exception).': '.mb_strimwidth($exception->getMessage(), 0, 500, '…'),
+            class_basename($exception).': '.$this->incidentService->describeException($exception),
             ['section' => 'POST /register', 'ip' => $request->ip()],
             'registration_error|'.$exception::class.'|'.$exception->getLine()
         );
     }
 
-    public function registered(User $user, Request $request): void
+    private function detectMassRegistration(User $user, Request $request): void
     {
         $ip = (string) $request->ip();
 
@@ -125,7 +171,7 @@ class SiteMonitor
         );
     }
 
-    public function applicationSubmitted(FeedbackApplication $application): void
+    private function detectDuplicateApplication(FeedbackApplication $application): void
     {
         $since = now()->subMinutes(config('monitoring.duplicate_application_minutes'));
 
@@ -144,7 +190,7 @@ class SiteMonitor
         $this->incidentService->resolveIfOpen('no_new_feedback_applications', 'появилась новая заявка');
     }
 
-    public function applicationNotDelivered(FeedbackApplication $application, string $reason): void
+    private function reportUndeliveredApplication(FeedbackApplication $application, string $reason): void
     {
         $this->incidentService->report(
             'application_not_delivered',
@@ -154,11 +200,6 @@ class SiteMonitor
             ['section' => 'POST /feedback-applications', 'extra' => ['application_id' => $application->id]],
             'application_not_delivered|'.$reason
         );
-    }
-
-    public function surveySubmitted(): void
-    {
-        $this->incidentService->resolveIfOpen('no_new_placement_surveys', 'появился новый ответ');
     }
 
     /**

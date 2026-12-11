@@ -190,7 +190,12 @@ class Handler extends WebhookHandler
         $from = $this->callbackQuery->from();
         $who = $from->username() !== '' ? '@'.$from->username() : $from->firstName();
 
-        app(IncidentService::class)->changeStatus($incident, $status, $who.' (Telegram)');
+        if (! app(IncidentService::class)->changeStatus($incident, $status, $who.' (Telegram)')) {
+            $this->reply('Уже: '.$incident->status->label());
+
+            return;
+        }
+
         $this->reply('Статус: '.$status->label());
     }
 }

@@ -47,9 +47,11 @@ class ActivityMonitor
         }
 
         $minutes = max(1, (int) ceil($windowStart->diffInMinutes(now())));
+        // Пороги — на 5 минут; пропущенная проверка удлиняет окно, и порог растёт вместе с ним.
+        $scale = max(1, $minutes / 5);
         $found = 0;
 
-        foreach ($this->visitRepository->busyUsersBetween($afterId, $toId, $config['user_requests']) as $row) {
+        foreach ($this->visitRepository->busyUsersBetween($afterId, $toId, (int) ceil($config['user_requests'] * $scale)) as $row) {
             $found++;
             $this->incidentService->report(
                 'user_activity_burst',
@@ -63,7 +65,7 @@ class ActivityMonitor
             );
         }
 
-        foreach ($this->visitRepository->busyGuestIpsBetween($afterId, $toId, $config['guest_ip_requests']) as $row) {
+        foreach ($this->visitRepository->busyGuestIpsBetween($afterId, $toId, (int) ceil($config['guest_ip_requests'] * $scale)) as $row) {
             $found++;
             $this->incidentService->report(
                 'ip_activity_burst',
@@ -86,6 +88,11 @@ class ActivityMonitor
      */
     public function slowRequest(Request $request, int $milliseconds): void
     {
+        $this->incidentService->quietly(fn () => $this->detectSlowRoute($request, $milliseconds));
+    }
+
+    private function detectSlowRoute(Request $request, int $milliseconds): void
+    {
         $config = config('monitoring.slow_requests');
         $route = $request->route()?->getName() ?? $request->method().' /'.ltrim($request->path(), '/');
         $count = RateLimiter::hit('monitoring:slow:'.$route, $config['window_minutes'] * 60);
@@ -99,7 +106,7 @@ class ActivityMonitor
             IncidentSeverity::MEDIUM,
             'Сайт отвечает медленно',
             "{$count} ответов дольше {$config['threshold_ms']} мс за {$config['window_minutes']} мин. "
-                ."Последний: {$milliseconds} мс, ".$request->method().' '.$request->getRequestUri(),
+                ."Последний: {$milliseconds} мс, ".$request->method().' '.$request->getPathInfo(),
             ['section' => $route, 'user_id' => $request->user()?->id],
             'slow_responses|'.$route
         );
@@ -137,10 +144,14 @@ class ActivityMonitor
                 continue;
             }
 
+            $slow = str_starts_with($problem, 'Медленно');
+
+            // Тот же отпечаток для «медленно» и «недоступен»: падение после замедления
+            // повышает важность открытого инцидента и присылает новое сообщение.
             $this->incidentService->report(
                 'section_unavailable',
-                str_starts_with($problem, 'Медленно') ? IncidentSeverity::MEDIUM : IncidentSeverity::HIGH,
-                "Раздел «{$name}» недоступен",
+                $slow ? IncidentSeverity::MEDIUM : IncidentSeverity::HIGH,
+                $slow ? "Раздел «{$name}» открывается медленно" : "Раздел «{$name}» недоступен",
                 "{$base}{$path}: {$problem}",
                 ['section' => $name.' ('.$path.')'],
                 $fingerprint
@@ -155,6 +166,11 @@ class ActivityMonitor
      * (расширения, обрыв сети), поэтому инцидент — когда одна и та же повторяется.
      */
     public function clientError(array $error, Request $request): void
+    {
+        $this->incidentService->quietly(fn () => $this->detectRepeatedClientError($error, $request));
+    }
+
+    private function detectRepeatedClientError(array $error, Request $request): void
     {
         $haystack = ($error['message'] ?? '').' '.($error['source'] ?? '').' '.($error['stack'] ?? '');
 
@@ -194,6 +210,11 @@ class ActivityMonitor
      */
     public function dailyLimitReached(Request $request, string $kind): void
     {
+        $this->incidentService->quietly(fn () => $this->reportDailyLimit($request, $kind));
+    }
+
+    private function reportDailyLimit(Request $request, string $kind): void
+    {
         $user = $request->user();
 
         $this->incidentService->report(
@@ -232,7 +253,8 @@ class ActivityMonitor
             return 'нет ответа: '.mb_strimwidth($exception->getMessage(), 0, 200, '…');
         }
 
-        if (! $response->successful()) {
+        // Редирект (на https, на вход) — раздел отвечает; недоступен — 4xx/5xx и тишина.
+        if (! $response->successful() && ! $response->redirect()) {
             return 'HTTP '.$response->status();
         }
 

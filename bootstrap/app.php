@@ -19,10 +19,6 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\TrackVisits::class,
             \App\Http\Middleware\MonitorSlowRequests::class,
         ]);
-
-        $middleware->validateCsrfTokens(except: [
-            'telegram/webhook',
-        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // Бот обнаружения ошибок: каждое необработанное исключение (ошибка 500, упавшая

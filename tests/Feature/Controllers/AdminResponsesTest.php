@@ -20,9 +20,10 @@ function adminResponsesQueryCount(callable $request): int
     DB::flushQueryLog();
     DB::enableQueryLog();
     $request();
-    // Запись в visits делает middleware TrackVisits, к странице она не относится.
+    // Запись в visits (TrackVisits) и журнал админки (AuditAdminActions сверяет IP раз в сутки)
+    // делают middleware, к странице они не относятся.
     $count = collect(DB::getQueryLog())
-        ->reject(fn (array $query) => str_contains($query['query'], '`visits`'))
+        ->reject(fn (array $query) => str_contains($query['query'], '`visits`') || str_contains($query['query'], '`admin_actions`'))
         ->count();
     DB::disableQueryLog();
 

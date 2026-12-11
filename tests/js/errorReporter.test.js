@@ -88,10 +88,21 @@ describe('errorReporter', () => {
         await expect(onRejected({ response: { status: 504 }, config: { url: REPORT_URL, method: 'post' } })).rejects.toBeTruthy();
         expect(http.post).not.toHaveBeenCalled();
 
-        await expect(onRejected({ response: { status: 504 }, config: { url: '/announcements', method: 'get' } })).rejects.toBeTruthy();
+        await expect(onRejected({ response: { status: 504 }, config: { url: '/announcements?page=2', method: 'get' } })).rejects.toBeTruthy();
         expect(http.post).toHaveBeenCalledWith(REPORT_URL, expect.objectContaining({
             type: 'http',
             message: 'HTTP 504 GET /announcements',
         }));
+    });
+
+    it('не дублирует переходы Inertia: о них сообщает обработчик invalid', async () => {
+        const onRejected = http.interceptors.response.use.mock.calls[0][1];
+
+        await expect(onRejected({
+            response: { status: 502 },
+            config: { url: '/ads', method: 'get', headers: { 'X-Inertia': true } },
+        })).rejects.toBeTruthy();
+
+        expect(http.post).not.toHaveBeenCalled();
     });
 });

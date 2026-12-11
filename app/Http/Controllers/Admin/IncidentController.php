@@ -33,16 +33,18 @@ class IncidentController extends Controller
     public function updateStatus(Request $request, Incident $incident): RedirectResponse
     {
         $validated = $request->validate([
-            'status' => ['required', Rule::enum(IncidentStatus::class)],
+            'status' => ['required', Rule::in([IncidentStatus::IN_PROGRESS->value, IncidentStatus::RESOLVED->value])],
         ]);
 
-        $this->incidentService->changeStatus(
+        $changed = $this->incidentService->changeStatus(
             $incident,
             IncidentStatus::from($validated['status']),
             $request->user()->name.' (админка)'
         );
 
-        session()->flash('success', 'Статус инцидента #'.$incident->id.' обновлён');
+        $changed
+            ? session()->flash('success', 'Статус инцидента #'.$incident->id.' обновлён')
+            : session()->flash('error', 'Инцидент #'.$incident->id.' уже: '.mb_strtolower($incident->status->label()));
 
         return redirect()->back();
     }

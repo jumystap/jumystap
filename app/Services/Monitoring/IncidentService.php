@@ -6,11 +6,13 @@ use App\Enums\IncidentSeverity;
 use App\Enums\IncidentStatus;
 use App\Models\Incident;
 use App\Repositories\IncidentRepository;
+use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
 
 /**
@@ -55,6 +57,11 @@ class IncidentService
             if ($incident) {
                 $this->incidentRepository->registerOccurrence($incident, $now);
 
+                // Раздел сначала тормозил (средняя), потом упал (высокая) — это уже другая тревога.
+                if ($severity->rank() > $incident->severity->rank()) {
+                    $this->escalate($incident, $severity, $title, $description);
+                }
+
                 return $incident;
             }
 
@@ -72,10 +79,9 @@ class IncidentService
                 'occurrences' => 1,
                 'first_seen_at' => $now,
                 'last_seen_at' => $now,
-                'last_notified_at' => $now,
             ]);
 
-            $this->notifier->notifyDetected($incident);
+            $this->announce($incident);
 
             return $incident;
         } catch (Throwable $exception) {
@@ -97,16 +103,17 @@ class IncidentService
     {
         // В тестах PHP тоже «консольный», но запрос там настоящий — его и описываем.
         $request = app()->runningInConsole() && ! app()->runningUnitTests() ? null : request();
-        $file = str_replace(base_path().'/', '', $exception->getFile());
+        $place = $this->placeInOurCode($exception);
         $section = $request
             ? $request->method().' /'.ltrim($request->path(), '/')
             : 'console: '.implode(' ', array_slice($_SERVER['argv'] ?? [], 1, 2));
+        $databaseDown = $this->isDatabaseUnavailable($exception);
 
         $this->report(
             'server_error',
-            $this->isDatabaseUnavailable($exception) ? IncidentSeverity::CRITICAL : IncidentSeverity::HIGH,
-            'Ошибка на сайте: '.class_basename($exception),
-            mb_strimwidth($exception->getMessage(), 0, 500, '…')."\n{$file}:{$exception->getLine()}",
+            $databaseDown ? IncidentSeverity::CRITICAL : IncidentSeverity::HIGH,
+            $databaseDown ? 'База данных недоступна' : 'Ошибка на сайте: '.class_basename($exception),
+            $this->describeException($exception)."\n{$place}",
             [
                 'section' => $section,
                 'user_id' => $this->currentUserId(),
@@ -114,8 +121,41 @@ class IncidentService
                 'extra' => ['exception' => $exception::class, 'url' => $request?->fullUrl()],
             ],
             // Одна и та же ошибка в одном месте — один инцидент, сколько бы раз она ни повторилась.
-            'server_error|'.$exception::class.'|'.$file.':'.$exception->getLine()
+            // Место — в нашем коде: SQL-ошибки все бросаются из одной строки Laravel и иначе
+            // склеились бы в один инцидент. Недоступная база — одна проблема, откуда бы ни упало.
+            $databaseDown ? 'server_error|database_unavailable' : 'server_error|'.$exception::class.'|'.$place
         );
+    }
+
+    /**
+     * Текст ошибки для Telegram и админки. У SQL-ошибки — код и запрос без значений:
+     * в обычном сообщении Laravel подставляет данные (телефон, email, хэш пароля).
+     */
+    public function describeException(Throwable $exception): string
+    {
+        if ($exception instanceof QueryException) {
+            $driverMessage = $exception->getPrevious()?->getMessage() ?? $exception->getMessage();
+            // Значения попадают и в текст драйвера: «Duplicate entry '7701…'», «Incorrect integer value: 'abc'».
+            $driverMessage = preg_replace("/(entry|value:?) '[^']*'/i", "\$1 '?'", $driverMessage);
+            $driverMessage = preg_replace('/ \(Connection: .*$/s', '', $driverMessage);
+
+            return mb_strimwidth($driverMessage, 0, 300, '…')."\nSQL: ".mb_strimwidth($exception->getSql(), 0, 300, '…');
+        }
+
+        return mb_strimwidth($exception->getMessage(), 0, 500, '…');
+    }
+
+    /**
+     * Детекторы вызываются посреди запросов пользователей: любая их ошибка (база, кэш)
+     * пишется в лог, а запрос идёт дальше — мониторинг только сообщает, никогда не мешает.
+     */
+    public function quietly(Closure $detector): void
+    {
+        try {
+            $detector();
+        } catch (Throwable $exception) {
+            Log::error('Monitoring detector failed.', ['exception' => $exception::class, 'message' => $exception->getMessage()]);
+        }
     }
 
     public function paginateForAdmin(array $filters): LengthAwarePaginator
@@ -128,10 +168,14 @@ class IncidentService
         return $this->incidentRepository->countOpenBySeverity();
     }
 
-    public function changeStatus(Incident $incident, IncidentStatus $status, string $changedBy): void
+    /**
+     * Статус идёт только вперёд: обнаружена → в работе → устранена. Кнопки под старыми
+     * сообщениями в Telegram остаются, и без этого «В работу» открывало бы устранённое заново.
+     */
+    public function changeStatus(Incident $incident, IncidentStatus $status, string $changedBy): bool
     {
-        if ($incident->status === $status) {
-            return;
+        if ($incident->status === $status || $incident->status === IncidentStatus::RESOLVED || $status === IncidentStatus::DETECTED) {
+            return false;
         }
 
         $this->incidentRepository->update($incident, [
@@ -142,6 +186,8 @@ class IncidentService
         ]);
 
         $this->notifier->notifyStatusChanged($incident);
+
+        return true;
     }
 
     /**
@@ -156,16 +202,48 @@ class IncidentService
         }
     }
 
+    /**
+     * Напоминания о нерешённом и повторная отправка того, что Telegram не принял.
+     */
     public function remindUnresolved(): int
     {
-        $due = $this->incidentRepository->dueForReminder(now());
-
-        foreach ($due as $incident) {
-            $this->notifier->notifyReminder($incident);
-            $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
+        if (! $this->notifier->isConfigured()) {
+            return 0;
         }
 
-        return $due->count();
+        $due = $this->incidentRepository->dueForReminder(now());
+
+        // Много сразу (например, после настройки чата или долгого сбоя Telegram) — одним сообщением.
+        if ($due->count() > config('monitoring.flood.per_type')) {
+            $lines = ['⏰ <b>Не решено: '.$due->count().'</b>'];
+
+            foreach ($due->sortBy(fn (Incident $incident) => -$incident->severity->rank())->take(15) as $incident) {
+                $lines[] = $incident->severity->icon().' #'.$incident->id.' '.$this->escape($incident->title);
+            }
+
+            $lines[] = 'Полный список — в админке «Инциденты».';
+
+            if ($this->notifier->sendText(implode("\n", $lines))) {
+                $this->incidentRepository->markNotified($due->pluck('id')->all(), now());
+            }
+
+            return $due->count();
+        }
+
+        $sent = 0;
+
+        foreach ($due as $incident) {
+            $delivered = $incident->last_notified_at === null
+                ? $this->notifier->notifyDetected($incident)
+                : $this->notifier->notifyReminder($incident);
+
+            if ($delivered) {
+                $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
+                $sent++;
+            }
+        }
+
+        return $sent;
     }
 
     public function sendWeeklyDigest(): void
@@ -208,6 +286,73 @@ class IncidentService
         $this->notifier->sendText(implode("\n", $lines));
     }
 
+    /**
+     * Первое сообщение о новом инциденте. Поток однотипных (перебор номеров, сочинённые
+     * ошибки браузера) — одна сводка, а не сотня сообщений: Telegram ограничивает группу
+     * ~20 сообщениями в минуту, и настоящая тревога потерялась бы в этом потоке.
+     */
+    private function announce(Incident $incident): void
+    {
+        $config = config('monitoring.flood');
+        $key = 'monitoring:alerts:'.$incident->type;
+
+        if (RateLimiter::tooManyAttempts($key, $config['per_type'])) {
+            // Считаем уведомлённым: в сводку попал, напоминание придёт по обычному графику.
+            $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
+
+            if (Cache::add('monitoring:alerts-flood:'.$incident->type, true, now()->addMinutes($config['window_minutes']))) {
+                $this->notifier->sendText(
+                    '⚠️ <b>Много однотипных инцидентов</b>: «'.$this->escape($incident->title).'» и похожие. '
+                    ."Следующие {$config['window_minutes']} мин. такие не присылаю — список в админке «Инциденты»."
+                );
+            }
+
+            return;
+        }
+
+        RateLimiter::hit($key, $config['window_minutes'] * 60);
+
+        // Не дошло — last_notified_at остаётся пустым, и remindUnresolved() отправит заново.
+        if ($this->notifier->notifyDetected($incident)) {
+            $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
+        }
+    }
+
+    private function escalate(Incident $incident, IncidentSeverity $severity, string $title, ?string $description): void
+    {
+        $this->incidentRepository->update($incident, [
+            'severity' => $severity,
+            'title' => mb_substr($title, 0, 255),
+            'description' => $description,
+        ]);
+
+        if ($this->notifier->notifyEscalated($incident)) {
+            $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
+        }
+    }
+
+    /**
+     * Первая строка стека вне vendor/ — место в нашем коде, откуда пришла ошибка.
+     */
+    private function placeInOurCode(Throwable $exception): string
+    {
+        $vendor = base_path('vendor').DIRECTORY_SEPARATOR;
+        $frames = array_merge([['file' => $exception->getFile(), 'line' => $exception->getLine()]], $exception->getTrace());
+
+        foreach ($frames as $frame) {
+            if (isset($frame['file']) && ! str_starts_with($frame['file'], $vendor)) {
+                return str_replace(base_path().'/', '', $frame['file']).':'.($frame['line'] ?? '?');
+            }
+        }
+
+        return str_replace(base_path().'/', '', $exception->getFile()).':'.$exception->getLine();
+    }
+
+    private function escape(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
     private function notifyWithoutDatabase(IncidentSeverity $severity, string $title, ?string $description, string $fingerprint): void
     {
         try {
@@ -228,7 +373,7 @@ class IncidentService
     private function isDatabaseUnavailable(Throwable $exception): bool
     {
         return $exception instanceof QueryException
-            && preg_match('/SQLSTATE\[HY000\] \[(2002|2006|1045|1049)\]|server has gone away|Connection refused/', $exception->getMessage()) === 1;
+            && preg_match('/SQLSTATE\[HY000\] \[(2002|2006|2013|1040|1045|1049)\]|server has gone away|Connection refused/', $exception->getMessage()) === 1;
     }
 
     private function currentUserId(): ?int

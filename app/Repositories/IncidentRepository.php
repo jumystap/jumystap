@@ -35,10 +35,11 @@ class IncidentRepository
 
     /**
      * Открытые инциденты, по которым пора напомнить: для каждой критичности — свой интервал.
+     * Плюс те, о которых Telegram ещё ни разу не принял сообщение (last_notified_at пуст).
      */
     public function dueForReminder(CarbonInterface $now): Collection
     {
-        $due = collect();
+        $due = Incident::query()->open()->with('user:id,name')->whereNull('last_notified_at')->get();
 
         foreach (IncidentSeverity::cases() as $severity) {
             $minutes = $severity->reminderMinutes();
@@ -50,6 +51,7 @@ class IncidentRepository
             $due = $due->merge(
                 Incident::query()
                     ->open()
+                    ->with('user:id,name')
                     ->where('severity', $severity->value)
                     ->where('last_notified_at', '<=', $now->copy()->subMinutes($minutes))
                     ->get()
@@ -57,6 +59,11 @@ class IncidentRepository
         }
 
         return $due;
+    }
+
+    public function markNotified(array $ids, CarbonInterface $at): void
+    {
+        Incident::query()->whereKey($ids)->update(['last_notified_at' => $at]);
     }
 
     public function detectedBetween(CarbonInterface $from, CarbonInterface $to): Collection

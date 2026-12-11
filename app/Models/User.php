@@ -69,6 +69,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        // IP регистрации — для бота мониторинга; страницы соискателей отдают пользователей целиком.
+        'registration_ip',
     ];
 
     /**

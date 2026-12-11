@@ -33,6 +33,8 @@ class AdminActionRepository
         return AdminAction::query()
             ->where('user_id', $userId)
             ->where('created_at', '>=', $since)
+            // Отметка «админ на этом IP» пишется с методом запроса, на котором её сделали.
+            ->where('action', '!=', 'admin.session')
             ->where(fn (Builder $query) => $this->whereDestructive($query))
             ->count();
     }

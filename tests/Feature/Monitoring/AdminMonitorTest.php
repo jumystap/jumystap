@@ -18,6 +18,12 @@ beforeEach(function () {
     $this->travelTo(now(config('app.timezone'))->setTime(14, 0));
 });
 
+function auditedActions()
+{
+    // admin.session — отметка «админ работал с этого IP», её пишет любая страница админки.
+    return AdminAction::query()->where('action', '!=', 'admin.session');
+}
+
 function adminIncidents(string $type)
 {
     return Incident::query()->where('type', $type)->get();
@@ -45,7 +51,7 @@ test('admin changes are logged without passwords, plain list views are not', fun
     updateUserAsAdmin($admin, $target, ['password' => 'new-secret-1', 'password_confirmation' => 'new-secret-1'])
         ->assertRedirect();
 
-    $action = AdminAction::query()->sole();
+    $action = auditedActions()->sole();
     expect($action->user_id)->toBe($admin->id)
         ->and($action->action)->toBe('admin.users.update')
         ->and($action->method)->toBe('PUT')
@@ -64,7 +70,7 @@ test('viewing verification codes is logged as a sensitive read', function () {
 
     $this->actingAs($admin)->get(route('admin.codes.index'))->assertOk();
 
-    expect(AdminAction::query()->sole()->action)->toBe('admin.codes.index');
+    expect(auditedActions()->sole()->action)->toBe('admin.codes.index');
 });
 
 test('mass deletions by one admin raise an incident', function () {
@@ -171,4 +177,53 @@ test('old audit records are pruned', function () {
     $this->artisan('model:prune', ['--model' => [AdminAction::class]])->assertSuccessful();
 
     expect(AdminAction::query()->pluck('path')->all())->toBe(['/admin/users/2']);
+});
+
+test('an admin session from a new IP is flagged even without the admin login form', function () {
+    $admin = auditAdmin();
+    AdminAction::query()->create(['user_id' => $admin->id, 'action' => 'admin.login', 'method' => 'POST', 'path' => '/admin/login', 'ip' => '192.0.2.1', 'created_at' => now()->subDay()]);
+
+    // Вход через обычный /login пускает в админку любую роль — здесь сессия уже есть.
+    $this->actingAs($admin)->withServerVariables(['REMOTE_ADDR' => '192.0.2.1'])->get(route('admin.index'))->assertOk();
+    expect(adminIncidents('admin_new_ip'))->toBeEmpty();
+
+    $this->actingAs($admin)->withServerVariables(['REMOTE_ADDR' => '198.51.100.77'])->get(route('admin.index'))->assertOk();
+    $this->actingAs($admin)->withServerVariables(['REMOTE_ADDR' => '198.51.100.77'])->get(route('admin.users.index'))->assertOk();
+
+    $incident = adminIncidents('admin_new_ip')->sole();
+    expect($incident->ip)->toBe('198.51.100.77')
+        ->and($incident->section)->toBe('GET /admin/index');
+});
+
+test('a rejected password change is logged as rejected and raises no alert', function () {
+    $admin = auditAdmin();
+    $target = User::factory()->create();
+
+    updateUserAsAdmin($admin, $target, ['password' => 'new-secret-1', 'password_confirmation' => 'other-secret'])
+        ->assertSessionHasErrors('password');
+
+    expect(adminIncidents('admin_password_changed'))->toBeEmpty()
+        ->and(auditedActions()->sole()->status)->toBe(422);
+});
+
+test('a password typed into the admin login field is masked', function () {
+    config()->set('monitoring.admin.failed_logins', 1);
+
+    $this->post('/admin/login', ['email' => 'MySecretPassw0rd', 'password' => 'x']);
+
+    expect(AdminAction::query()->sole()->input['email'])->toBe('***');
+    expect(adminIncidents('admin_failed_logins')->sole()->description)->not->toContain('MySecretPassw0rd');
+    Telegraph::assertNotSent('MySecretPassw0rd', exact: false);
+});
+
+test('admin actions still work when the audit checks fail', function () {
+    $admin = auditAdmin();
+    $target = User::factory()->create();
+    $this->partialMock(App\Repositories\AdminActionRepository::class)
+        ->shouldReceive('countDestructiveSince')
+        ->andThrow(new RuntimeException('lock wait timeout'));
+
+    $this->actingAs($admin)->delete(route('admin.users.destroy', $target))->assertRedirect(route('admin.users.index'));
+
+    expect($target->fresh()->trashed())->toBeTrue();
 });
