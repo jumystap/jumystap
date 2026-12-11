@@ -20,6 +20,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\RedirectResponse as SymfonyRedirectResponse;
@@ -114,7 +115,7 @@ class UserController extends Controller
 
     public function store(Request $request): SymfonyRedirectResponse
     {
-        Log::info('Store user request received', $request->all());
+        Log::info('Store user request received', $request->except(['password', 'password_confirmation']));
 
         // Неудачные регистрации считает бот мониторинга: резкий рост — сигнал о сломанной форме.
         try {
@@ -123,7 +124,10 @@ class UserController extends Controller
                 'name' => 'required|string|max:255',
                 'email' => 'required|string|email|max:255|unique:users',
                 'password' => 'required|string',
-                'role' => 'required',
+                // Самостоятельно можно стать только соискателем или работодателем (company — старые
+                // аккаунты компаний). Роль ищется по имени, и без списка запрос с role=admin
+                // создавал администратора.
+                'role' => ['required', Rule::in(['employee', 'employer', 'company'])],
                 'date_of_birth' => [
                     'nullable',
                     'date',

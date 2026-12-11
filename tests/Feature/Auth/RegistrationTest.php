@@ -4,6 +4,7 @@ use App\Enums\Roles;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 // Регистрация в проекте — по телефону с ролью (UserController::store); после создания
 // пользователя UserService ищет его сертификаты в Bitrix — в тестах внешний вызов подменён.
@@ -36,6 +37,45 @@ test('new users can register with a phone and a role', function () {
         'role_id' => Roles::EMPLOYEE->value,
     ]);
 });
+
+test('the registration log never contains the password', function () {
+    Log::spy();
+
+    $this->post('/register', [
+        'name' => 'Test User',
+        'phone' => '77071234567',
+        'email' => 'test@example.com',
+        'password' => 'secret-pass-123',
+        'role' => 'employee',
+    ])->assertRedirect('/profile');
+
+    Log::shouldHaveReceived('info')
+        ->withArgs(fn ($message, $context = []) => $message === 'Store user request received'
+            && $context['phone'] === '77071234567'
+            && ! array_key_exists('password', $context))
+        ->once();
+});
+
+test('staff roles cannot be chosen at registration', function (string $role) {
+    // Роли есть в базе — иначе регистрация упала бы на поиске роли и тест ничего бы не доказал.
+    foreach ([Roles::ADMIN, Roles::MODERATOR, Roles::NON_GRADUATE] as $staffRole) {
+        DB::table('roles')->updateOrInsert(
+            ['id' => $staffRole->value],
+            ['name' => strtolower($staffRole->name), 'name_kz' => 'x', 'name_ru' => 'x']
+        );
+    }
+
+    $this->post('/register', [
+        'name' => 'Test User',
+        'phone' => '77071234567',
+        'email' => 'test@example.com',
+        'password' => 'password',
+        'role' => $role,
+    ])->assertSessionHasErrors('role');
+
+    $this->assertGuest();
+    $this->assertDatabaseMissing('users', ['phone' => '77071234567']);
+})->with(['admin', 'moderator', 'non_graduate']);
 
 test('a phone can be registered only once', function () {
     $existing = User::factory()->create();
