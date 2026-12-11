@@ -23,10 +23,18 @@
 Создание → модерация (Telegram-уведомление админам) → accept/reject → ACTIVE/BLOCKED →
 история изменений → архивация по сроку.
 
+## Поиск «Найти работу» (`/announcements`)
+Фильтры собирает `AnnouncementController::index`, применяет `AnnouncementRepository::getAllActiveAnnouncements`;
+на фронте — `Pages/Announcements.jsx` (шторка фильтров на мобильном, быстрые фильтры-«чипсы», колонка на
+десктопе — новый фильтр добавлять во все три места и в чтение из URL). Удалёнка задаётся двумя способами:
+график «Удаленная работа» (город обычно пустой) или город «Дистанционное» — оба учитывает
+`Announcement::scopeRemote()` (константы `REMOTE_WORK_TIME`, `REMOTE_CITY`); фильтр — `?isRemote=1`.
+
 ## Тесты
-`tests/Unit/Services/AnnouncementServiceTest.php`,
-`tests/Unit/Repositories/AnnouncementRepositoryTest.php`,
-`tests/Unit/Controllers/AnnouncementControllerTest.php`.
+Unit: `tests/Unit/Services/AnnouncementServiceTest.php`, `tests/Unit/Repositories/AnnouncementRepositoryTest.php`.
+Feature (`tests/Feature/Controllers/`): `AnnouncementPagesTest`, `AnnouncementResponseTest`,
+`AnnouncementEducationTest`, `AnnouncementSectionLengthTest`, `AnnouncementRemoteFilterTest`,
+`AnnouncementAddressTest`.
 
 ## TODO / уточнить
 - Точные условия/триггеры переходов между статусами (кто и когда ставит ARCHIVED помимо команды).

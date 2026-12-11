@@ -109,6 +109,10 @@ class AnnouncementRepository
             $query->where('is_permanent', true);
         }
 
+        if ($this->filterIsEnabled($filters['isRemote'] ?? false)) {
+            $query->remote();
+        }
+
         if (!empty($filters['paymentType'])) {
             $paymentType = $this->normalizePaymentType($filters['paymentType']);
 

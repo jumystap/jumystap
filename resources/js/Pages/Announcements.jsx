@@ -47,6 +47,7 @@ const EMPTY_FILTERS = {
     isSalary: false,
     noExperience: false,
     isPermanent: false,
+    isRemote: false,
     paymentType: '',
     publicTime: '',
     updatedLast30Days: false,
@@ -124,6 +125,7 @@ export default function Announcements({ auth, announcements, specializationCateg
     const [isSalary, setIsSalary] = useState(false);
     const [noExperience, setNoExperience] = useState(false);
     const [isPermanent, setIsPermanent] = useState(false);
+    const [isRemote, setIsRemote] = useState(false);
     const [paymentType, setPaymentType] = useState('');
     const [mobileCategorySearch, setMobileCategorySearch] = useState('');
     const [mobileSpecializationSearch, setMobileSpecializationSearch] = useState('');
@@ -233,6 +235,11 @@ export default function Announcements({ auth, announcements, specializationCateg
         setData('isPermanent', checked);
     };
 
+    const handleIsRemoteChange = (checked) => {
+        setIsRemote(checked);
+        setData('isRemote', checked);
+    };
+
     const handlePaymentTypeChange = (value) => {
         const nextPaymentType = normalizePaymentTypeValue(value);
         setPaymentType(nextPaymentType);
@@ -323,6 +330,7 @@ export default function Announcements({ auth, announcements, specializationCateg
         const isSalary = params.get('isSalary');
         const noExperience = params.get('noExperience');
         const isPermanent = params.get('isPermanent') || params.get('is_permanent');
+        const isRemote = params.get('isRemote');
         const paymentType = normalizePaymentTypeValue(params.get('paymentType') || params.get('payment_type'));
         const publicTime = params.get('publicTime');
         const updatedLast30Days = params.get('updatedLast30Days');
@@ -332,7 +340,7 @@ export default function Announcements({ auth, announcements, specializationCateg
         const specializationCategories = getArrayParam(params, 'specializationCategories');
         const specializations = getArrayParam(params, 'specializations');
 
-        if (searchKeyword || isSalary || noExperience || isPermanent || paymentType || publicTime || updatedLast30Days || sort !== EMPTY_FILTERS.sort || city || minSalary || specializationCategories.length || specializations.length) {
+        if (searchKeyword || isSalary || noExperience || isPermanent || isRemote || paymentType || publicTime || updatedLast30Days || sort !== EMPTY_FILTERS.sort || city || minSalary || specializationCategories.length || specializations.length) {
             setData({
                 searchKeyword: searchKeyword || '',
                 specializationCategories: specializationCategories,
@@ -342,6 +350,7 @@ export default function Announcements({ auth, announcements, specializationCateg
                 isSalary: isTruthyParam(isSalary),
                 noExperience: isTruthyParam(noExperience),
                 isPermanent: isTruthyParam(isPermanent),
+                isRemote: isTruthyParam(isRemote),
                 paymentType: paymentType,
                 publicTime: publicTime || '',
                 updatedLast30Days: isTruthyParam(updatedLast30Days),
@@ -352,6 +361,7 @@ export default function Announcements({ auth, announcements, specializationCateg
             setIsSalary(isTruthyParam(isSalary));
             setNoExperience(isTruthyParam(noExperience));
             setIsPermanent(isTruthyParam(isPermanent));
+            setIsRemote(isTruthyParam(isRemote));
             setPaymentType(paymentType);
             setPublicTime(publicTime || '');
             setUpdatedLast30Days(isTruthyParam(updatedLast30Days));
@@ -391,6 +401,10 @@ export default function Announcements({ auth, announcements, specializationCateg
 
         if (Object.prototype.hasOwnProperty.call(changes, 'isPermanent')) {
             setIsPermanent(changes.isPermanent);
+        }
+
+        if (Object.prototype.hasOwnProperty.call(changes, 'isRemote')) {
+            setIsRemote(changes.isRemote);
         }
 
         if (Object.prototype.hasOwnProperty.call(changes, 'paymentType')) {
@@ -439,6 +453,7 @@ export default function Announcements({ auth, announcements, specializationCateg
         setIsSalary(false);
         setNoExperience(false);
         setIsPermanent(false);
+        setIsRemote(false);
         setPaymentType('');
         setPublicTime('');
         setUpdatedLast30Days(false);
@@ -646,6 +661,10 @@ export default function Announcements({ auth, announcements, specializationCateg
                             <div className='jt-mobile-filter-toggle__label'>{t('permanent_hiring', { ns: 'announcements' })}</div>
                             <Switch checked={isPermanent} onChange={handleIsPermanentChange} />
                         </div>
+                        <div className='jt-mobile-filter-toggle'>
+                            <div className='jt-mobile-filter-toggle__label'>{t('is_remote', { ns: 'announcements' })}</div>
+                            <Switch checked={isRemote} onChange={handleIsRemoteChange} />
+                        </div>
                         <div className='text-gray-500 mt-5'>{t('payment_type', { ns: 'announcements' })}</div>
                         <Select
                             allowClear
@@ -789,6 +808,13 @@ export default function Announcements({ auth, announcements, specializationCateg
                                 className={quickFilterClassName(isPermanent)}
                             >
                                 {t('permanent_hiring', { ns: 'announcements' })}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => applyQuickFilter({ isRemote: !isRemote })}
+                                className={quickFilterClassName(isRemote)}
+                            >
+                                {t('is_remote', { ns: 'announcements' })}
                             </button>
                         </div>
                         {announcements.data.map((anonce, index) => (
@@ -987,6 +1013,10 @@ export default function Announcements({ auth, announcements, specializationCateg
                             <div className='mt-5 flex items-center'>
                                 <div>{t('permanent_hiring', { ns: 'announcements' })}</div>
                                 <Switch className='ml-auto' checked={isPermanent} onChange={handleIsPermanentChange} />
+                            </div>
+                            <div className='mt-5 flex items-center'>
+                                <div>{t('is_remote', { ns: 'announcements' })}</div>
+                                <Switch className='ml-auto' checked={isRemote} onChange={handleIsRemoteChange} />
                             </div>
                             <div className='mt-5'>{t('payment_type', { ns: 'announcements' })}</div>
                             <Select

@@ -65,6 +65,7 @@ class AnnouncementController extends Controller
             'isSalary' => $request->input('isSalary'),
             'noExperience' => $request->input('noExperience'),
             'isPermanent' => $request->input('isPermanent', $request->input('is_permanent')),
+            'isRemote' => $request->input('isRemote'),
             'paymentType' => $request->input('paymentType', $request->input('payment_type')),
             'publicTime' => $request->input('publicTime'),
             'updatedLast30Days' => $request->input('updatedLast30Days'),

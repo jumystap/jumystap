@@ -24,6 +24,15 @@ class Announcement extends Model
      */
     public const SECTION_MAX_LENGTH = 2500;
 
+    /**
+     * Удалёнку форма вакансии задаёт двумя способами: графиком «Удаленная работа» (адреса нет,
+     * город обычно пустой) или городом «Дистанционное» (WORK_TIME_VALUES / CITY_VALUES в
+     * Company/CreateAnnouncement.jsx).
+     */
+    public const REMOTE_WORK_TIME = 'Удаленная работа';
+
+    public const REMOTE_CITY = 'Дистанционное';
+
     protected $table = 'announcements';
 
     /**
@@ -127,6 +136,14 @@ class Announcement extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->where($query->qualifyColumn('status'), AnnouncementStatus::ACTIVE->value);
+    }
+
+    public function scopeRemote(Builder $query): Builder
+    {
+        return $query->where(function (Builder $query) {
+            $query->where($query->qualifyColumn('work_time'), self::REMOTE_WORK_TIME)
+                ->orWhere($query->qualifyColumn('city'), self::REMOTE_CITY);
+        });
     }
 
     public function scopeRecentActive(Builder $query): Builder
