@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\AnnouncementService;
 use App\Services\Monitoring\SiteMonitor;
 use App\Services\UserService;
+use App\Services\VerificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -29,7 +30,7 @@ class UserControllerTest extends TestCase
             && ($props['professions'])() === ['profession1', 'profession2']
         ))->once();
 
-        $controller = new UserController($userService, Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing());
+        $controller = new UserController($userService, Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing(), $this->verificationStub());
         $controller->index(Request::create('/employees', 'GET', ['search' => 'php', 'unknown' => 'x']));
     }
 
@@ -37,7 +38,7 @@ class UserControllerTest extends TestCase
     public function it_redirects_if_user_is_already_logged_in()
     {
         Auth::shouldReceive('check')->once()->andReturn(true);
-        $controller = new UserController(Mockery::mock(UserService::class), Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing());
+        $controller = new UserController(Mockery::mock(UserService::class), Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing(), $this->verificationStub());
 
         $response = $controller->login();
 
@@ -50,7 +51,7 @@ class UserControllerTest extends TestCase
         Auth::shouldReceive('check')->once()->andReturn(false);
         Inertia::shouldReceive('render')->with('Login', ['redirect' => null])->once();
 
-        $controller = new UserController(Mockery::mock(UserService::class), Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing());
+        $controller = new UserController(Mockery::mock(UserService::class), Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing(), $this->verificationStub());
         $controller->login();
     }
 
@@ -69,7 +70,7 @@ class UserControllerTest extends TestCase
         // После входа контроллер проверяет блокировку аккаунта.
         Auth::shouldReceive('user')->once()->andReturn((new User)->forceFill(['is_blocked' => false]));
 
-        $controller = new UserController(Mockery::mock(UserService::class), Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing());
+        $controller = new UserController(Mockery::mock(UserService::class), Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing(), $this->verificationStub());
         $response = $controller->auth($request);
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
@@ -89,7 +90,7 @@ class UserControllerTest extends TestCase
             'password' => 'invalid_password'
         ])->once()->andReturn(false);
 
-        $controller = new UserController(Mockery::mock(UserService::class), Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing());
+        $controller = new UserController(Mockery::mock(UserService::class), Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing(), $this->verificationStub());
         $response = $controller->auth($request);
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
@@ -106,6 +107,7 @@ class UserControllerTest extends TestCase
             'email' => 'test@example.com',
             'password' => 'password',
             'role' => 'employee',
+            'verificationCode' => '111111',
         ]);
 
         $user = new User();
@@ -118,7 +120,11 @@ class UserControllerTest extends TestCase
         $verifier->shouldReceive('getCount')->andReturn(0);
         app('validator')->setPresenceVerifier($verifier);
 
-        $controller = new UserController($userService, Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing());
+        $verification = Mockery::mock(VerificationService::class);
+        $verification->shouldReceive('isVerified')->once()->with('123456789', 'register', '111111')->andReturn(true);
+        $verification->shouldReceive('consume')->once();
+
+        $controller = new UserController($userService, Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing(), $verification);
         $response = $controller->store($request);
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
@@ -131,11 +137,15 @@ class UserControllerTest extends TestCase
         $userService = Mockery::mock(UserService::class);
         $userService->shouldReceive('rateUser')->with(1, 5)->once()->andReturn(true);
 
-        $controller = new UserController($userService, Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing());
+        $controller = new UserController($userService, Mockery::mock(AnnouncementService::class), Mockery::mock(SiteMonitor::class)->shouldIgnoreMissing(), $this->verificationStub());
         $response = $controller->rate(1, 5);
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertEquals(302, $response->getStatusCode());
     }
-}
 
+    private function verificationStub(): VerificationService
+    {
+        return Mockery::mock(VerificationService::class)->shouldIgnoreMissing();
+    }
+}

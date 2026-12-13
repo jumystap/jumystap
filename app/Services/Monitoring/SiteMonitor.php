@@ -67,6 +67,38 @@ class SiteMonitor
         );
     }
 
+    /**
+     * Пять неверных кодов подряд для одного номера: код сгорел. Бывает и у человека, который
+     * ошибся, но чаще — подбор кода, чтобы зарегистрировать чужой номер или сменить пароль.
+     */
+    public function verificationCodeExhausted(string $receiver, string $type, string $ip): void
+    {
+        $this->incidentService->quietly(fn () => $this->incidentService->report(
+            'sms_code_bruteforce',
+            IncidentSeverity::MEDIUM,
+            'Подбор кода подтверждения',
+            'Код для номера '.$this->maskPhone($receiver).' ('.($type === 'forgot' ? 'смена пароля' : 'регистрация')
+                .') сгорел после 5 неверных попыток.',
+            ['section' => 'POST /api/verify-code', 'ip' => $ip, 'user_id' => $this->userRepository->findIdByPhone($receiver)],
+            'sms_code_bruteforce|'.sha1($type.'|'.$receiver)
+        ));
+    }
+
+    /**
+     * С одного IP слишком много проверок кода в минуту — перебор по многим номерам.
+     */
+    public function verificationThrottled(string $ip): void
+    {
+        $this->incidentService->quietly(fn () => $this->incidentService->report(
+            'sms_code_bruteforce_ip',
+            IncidentSeverity::HIGH,
+            'Перебор кодов подтверждения с одного IP',
+            'Больше 20 проверок кода в минуту — запросы отклоняются.',
+            ['section' => 'POST /api/verify-code', 'ip' => $ip],
+            'sms_code_bruteforce_ip|'.$ip
+        ));
+    }
+
     private function detectFailedLogin(Request $request, ?string $phone): void
     {
         $config = config('monitoring.failed_logins');

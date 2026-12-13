@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Log;
 
 beforeEach(function () {
     Http::fake();
+    // Номер из тестов подтверждён кодом из SMS — без этого сервер регистрацию не пропустит.
+    verifiedPhoneCode('77071234567');
     // Роль ищется по имени (UserService::storeUser).
     DB::table('roles')->updateOrInsert(
         ['id' => Roles::EMPLOYEE->value],
@@ -29,6 +31,7 @@ test('new users can register with a phone and a role', function () {
         'email' => 'test@example.com',
         'password' => 'password',
         'role' => 'employee',
+        'verificationCode' => '246810',
     ])->assertRedirect('/profile');
 
     $this->assertAuthenticated();
@@ -47,6 +50,7 @@ test('the registration log never contains the password', function () {
         'email' => 'test@example.com',
         'password' => 'secret-pass-123',
         'role' => 'employee',
+        'verificationCode' => '246810',
     ])->assertRedirect('/profile');
 
     Log::shouldHaveReceived('info')
@@ -71,6 +75,7 @@ test('staff roles cannot be chosen at registration', function (string $role) {
         'email' => 'test@example.com',
         'password' => 'password',
         'role' => $role,
+        'verificationCode' => '246810',
     ])->assertSessionHasErrors('role');
 
     $this->assertGuest();
@@ -86,6 +91,7 @@ test('a phone can be registered only once', function () {
         'email' => 'other@example.com',
         'password' => 'password',
         'role' => 'employee',
+        'verificationCode' => '246810',
     ])->assertSessionHasErrors('phone');
 
     $this->assertGuest();
@@ -98,6 +104,7 @@ test('after registration an off-site redirect target is ignored', function (stri
         'email' => 'test@example.com',
         'password' => 'password',
         'role' => 'employee',
+        'verificationCode' => '246810',
         'redirect' => $target,
     ])->assertRedirect('/profile');
 
@@ -116,6 +123,7 @@ test('after registration the user is sent to the local redirect target', functio
         'email' => 'test@example.com',
         'password' => 'password',
         'role' => 'employee',
+        'verificationCode' => '246810',
         'redirect' => '/ad/7?connect=true',
     ])->assertRedirect('/ad/7?connect=true');
 });

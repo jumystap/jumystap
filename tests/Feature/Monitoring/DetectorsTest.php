@@ -34,6 +34,7 @@ function registrationPayload(string $phone, array $override = []): array
     return array_merge([
         'name' => 'Test User', 'phone' => $phone, 'email' => $phone.'@example.com',
         'password' => 'secret123', 'role' => 'employee',
+        'verificationCode' => verifiedPhoneCode($phone),
     ], $override);
 }
 

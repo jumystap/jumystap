@@ -69,6 +69,23 @@ function makeUser(int $roleId): \App\Models\User
     ]);
 }
 
+/**
+ * Номер, подтверждённый кодом из SMS (как после POST /api/verify-code): регистрация и смена
+ * пароля без такого кода отклоняются сервером.
+ */
+function verifiedPhoneCode(string $phone, string $type = 'register', string $code = '246810'): string
+{
+    \App\Models\Code::query()->create([
+        'channel' => \App\Enums\NotificationChannel::SMS->value,
+        'receiver' => preg_replace('/\D+/', '', $phone),
+        'code' => $code,
+        'type' => $type,
+        'verified_at' => now(),
+    ]);
+
+    return $code;
+}
+
 function createUserResume(array $attributes = []): \App\Models\UserResume
 {
     $user = $attributes['user'] ?? makeUser(\App\Enums\Roles::EMPLOYEE->value);

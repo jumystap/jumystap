@@ -14,6 +14,7 @@ use App\Models\UserResume;
 use App\Services\AnnouncementService;
 use App\Services\Monitoring\SiteMonitor;
 use App\Services\UserService;
+use App\Services\VerificationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -33,11 +34,18 @@ class UserController extends Controller
 
     protected $siteMonitor;
 
-    public function __construct(UserService $userService, AnnouncementService $announcementService, SiteMonitor $siteMonitor)
-    {
+    protected $verificationService;
+
+    public function __construct(
+        UserService $userService,
+        AnnouncementService $announcementService,
+        SiteMonitor $siteMonitor,
+        VerificationService $verificationService
+    ) {
         $this->userService = $userService;
         $this->announcementService = $announcementService;
         $this->siteMonitor = $siteMonitor;
+        $this->verificationService = $verificationService;
     }
 
     public function index(Request $request): mixed
@@ -152,6 +160,18 @@ class UserController extends Controller
             throw $e;
         }
 
+        // Номер подтверждается кодом из SMS на /api/verify-code — проверяем это здесь, на
+        // сервере: раньше проверял только браузер, и регистрировали чужие номера.
+        $verifiedPhone = VerificationService::normalizePhone($validated['phone']);
+
+        if (! $this->verificationService->isVerified($verifiedPhone, 'register', $request->input('verificationCode'))) {
+            $this->siteMonitor->registrationFailed();
+
+            return redirect()->back()
+                ->withErrors(['verificationCode' => trans('verification.error')])
+                ->withInput($request->except(['password', 'password_confirm', 'avatar']));
+        }
+
         if (str_contains($validated['email'], '@noemail.local')) {
             $validated['email'] = 'noemail@noemail.local';
         }
@@ -161,6 +181,7 @@ class UserController extends Controller
         try {
             $validated['registration_ip'] = $request->ip();
             $user = $this->userService->storeUser($validated);
+            $this->verificationService->consume($verifiedPhone, 'register', $request->input('verificationCode'));
             Auth::login($user);
             $this->siteMonitor->registered($user, $request);
 

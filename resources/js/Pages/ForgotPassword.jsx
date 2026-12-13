@@ -97,6 +97,13 @@ export default function ForgotPassword() {
             onSuccess: () => {
                 reset();
             },
+            // Сервер сам проверяет код из SMS: истёк или уже использован — показываем причину.
+            onError: (errors) => {
+                notification.error({
+                    message: t('verification_failed', { ns: 'register' }),
+                    description: Object.values(errors)[0],
+                });
+            },
         });
     };
 

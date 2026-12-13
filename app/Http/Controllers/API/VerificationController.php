@@ -9,6 +9,7 @@ use App\Http\Requests\API\User\VerifyCodeRequest;
 use App\Models\Code;
 use App\Models\User;
 use App\Services\Notification\NotificationService;
+use App\Services\VerificationService;
 use App\Traits\ApiResponse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +18,10 @@ class VerificationController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private readonly NotificationService $notificationService) {}
+    public function __construct(
+        private readonly NotificationService $notificationService,
+        private readonly VerificationService $verificationService
+    ) {}
 
     /**
      * Send receiver verification code
@@ -91,32 +95,16 @@ class VerificationController extends Controller
 
     public function verifyCode(VerifyCodeRequest $request): JsonResponse
     {
-        $channel = $request->channel;
         $receiver = $request->receiver;
-        $type = $request->type;
-        $code = $request->code;
 
-        if ($channel === NotificationChannel::SMS->value) {
-            $receiver = preg_replace('/\D+/', '', $receiver);
+        if ((int) $request->channel === NotificationChannel::SMS->value) {
+            $receiver = VerificationService::normalizePhone($receiver);
         }
 
-        $codeExist = Code::firstWhere(['receiver' => $receiver, 'type' => $type, 'code' => $code]);
-        if ($codeExist) {
-            $codeExist->delete();
+        $error = $this->verificationService->verify($receiver, $request->type, (string) $request->code, (string) $request->ip());
 
-            return $this->sendResponseSuccess(trans('verification.success'));
-        }
-
-        $oldCodes = Code::query()
-            ->where(['receiver' => $receiver, 'type' => $type, 'code' => $code])
-            ->whereDate('created_at', today())
-            ->withTrashed()
-            ->count();
-
-        if ($oldCodes > 0) {
-            return $this->sendResponseError(__('verification.code_expired'));
-        }
-
-        return $this->sendResponseError(trans('verification.error'));
+        return $error === null
+            ? $this->sendResponseSuccess(trans('verification.success'))
+            : $this->sendResponseError($error);
     }
 }

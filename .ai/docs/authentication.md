@@ -28,4 +28,8 @@
 PasswordConfirmation, EmailVerification).
 
 ## TODO / уточнить
-- Точная политика троттлинга кодов и срок их жизни — проверить в `VerificationController`/`Code`.
+- Коды (`VerificationService`, 2026-12-13): код живёт 10 мин, 5 неверных попыток — сгорает,
+  не больше 20 проверок в минуту с IP. Успешная проверка ставит `codes.verified_at` (код не удаляется).
+  `POST /register` и `POST /restore_password` требуют `verificationCode`, подтверждённый не раньше
+  30 мин назад для этого номера и типа (`register`/`forgot`), и гасят его. До этого код проверял
+  только браузер: `/restore_password` менял пароль любого номера, `/register` принимал чужой номер.

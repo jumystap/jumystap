@@ -11,4 +11,12 @@ class Code extends Model
     use HasFactory, SoftDeletes;
 
     protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'attempts' => 'integer',
+            'verified_at' => 'datetime',
+        ];
+    }
 }
