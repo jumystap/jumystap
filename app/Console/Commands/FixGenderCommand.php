@@ -34,6 +34,12 @@ class FixGenderCommand extends Command
         $baseUri = config('services.gender.uri');
         $key = config('services.gender.key' . $arg);
 
+        if (blank($key)) {
+            $this->error("Не задан GENDER_API_KEY_{$arg} в .env");
+
+            return self::FAILURE;
+        }
+
         $users = User::query()
             ->where('role_id', Roles::EMPLOYEE->value)
             ->where('fixed', 0)

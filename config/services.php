@@ -63,8 +63,9 @@ return [
 
     'gender'=> [
         'uri' => env('GENDER_API_URI', 'https://api.genderapi.io/'),
-        'key1' => env('GENDER_API_KEY_1', '683ec13028573e4d869109fa'),
-        'key2' => env('GENDER_API_KEY_2', '685d0239f060778ce6158d0e'),
+        // Ключи только в .env: репозиторий публичный.
+        'key1' => env('GENDER_API_KEY_1'),
+        'key2' => env('GENDER_API_KEY_2'),
         'key3' => env('GENDER_API_KEY_3')
     ],
 ];
