@@ -26,3 +26,9 @@
   быть `boolean` + каст в модели. Было с `user_resumes.ip_status` (1048 резюме), см.
   `2026_11_23_000000_change_ip_status_to_boolean_on_user_resumes_table`. Меняя тип на boolean,
   проверь формы: AntD Select хранит значения строками `'0'/'1'`, `true.toString()` их не выберет.
+
+- **`timestamp NOT NULL` без default в миграции** (2026-12-14). На проде MySQL с
+  `explicit_defaults_for_timestamp=OFF` и строгим режимом: вторая такая колонка получает `0000-00-00`
+  и `CREATE TABLE` падает (1067), а локально и в тестах всё проходит. Пиши `->useCurrent()` или
+  `->nullable()`; новые миграции перед деплоем гоняй на чистой базе после
+  `SET GLOBAL explicit_defaults_for_timestamp=0` (и верни `=1`).
