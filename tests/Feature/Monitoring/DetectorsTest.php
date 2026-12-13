@@ -233,3 +233,36 @@ test('the registration IP never reaches public pages', function () {
     $this->get('/employees')->assertOk()->assertDontSee('203.0.113.200');
     $this->get('/user/'.$seeker->id)->assertOk()->assertDontSee('203.0.113.200');
 });
+
+// --- Отправка в Telegram не задерживает ответ ---
+
+function pretendWebServer(): void
+{
+    // В тестах приложение «консольное», а откладывать отправку нужно только в веб-запросе.
+    $property = new ReflectionProperty(app(), 'isRunningInConsole');
+    $property->setValue(app(), false);
+}
+
+test('in a web request the alert is sent only after the response is ready', function () {
+    pretendWebServer();
+    Route::middleware('web')->get('/__monitoring/deferred', function () {
+        app(App\Services\Monitoring\IncidentService::class)->report('test', IncidentSeverity::HIGH, 'Отложенная тревога');
+        Telegraph::assertNothingSent(); // пока пользователь ждёт ответ — в Telegram ничего
+
+        return 'ok';
+    });
+
+    $this->get('/__monitoring/deferred')->assertOk();
+
+    Telegraph::assertSent('Отложенная тревога', exact: false);
+    expect(incidentsOfType('test')->sole()->last_notified_at)->not->toBeNull();
+});
+
+test('a deferred alert still goes out when the page fails with a server error', function () {
+    pretendWebServer();
+    Route::middleware('web')->get('/__monitoring/deferred-boom', fn () => throw new RuntimeException('Сломалось после деплоя'));
+
+    $this->get('/__monitoring/deferred-boom')->assertStatus(500);
+
+    Telegraph::assertSent('Ошибка на сайте: RuntimeException', exact: false);
+});

@@ -7,6 +7,7 @@ use App\Enums\IncidentStatus;
 use App\Models\Incident;
 use App\Repositories\IncidentRepository;
 use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
+
+use function Illuminate\Support\defer;
 
 /**
  * Ядро бота обнаружения ошибок: заводит инциденты, склеивает повторы, меняет статусы,
@@ -51,39 +54,16 @@ class IncidentService
         $fingerprint = sha1($fingerprint ?? $type.'|'.$title.'|'.($context['section'] ?? ''));
 
         try {
-            $now = now();
-            $incident = $this->incidentRepository->findOpenByFingerprint($fingerprint);
+            // Одна и та же ошибка в параллельных запросах (сломанный деплой на популярной странице)
+            // иначе создала бы несколько инцидентов и несколько тревог: «найти или создать» — под замком.
+            return Cache::lock('monitoring:incident:'.$fingerprint, 10)->block(
+                config('monitoring.lock_wait_seconds'),
+                fn () => $this->recordIncident($type, $severity, $title, $description, $context, $fingerprint)
+            );
+        } catch (LockTimeoutException) {
+            Log::warning('Incident lock timed out, occurrence skipped.', ['type' => $type]);
 
-            if ($incident) {
-                $this->incidentRepository->registerOccurrence($incident, $now);
-
-                // Раздел сначала тормозил (средняя), потом упал (высокая) — это уже другая тревога.
-                if ($severity->rank() > $incident->severity->rank()) {
-                    $this->escalate($incident, $severity, $title, $description);
-                }
-
-                return $incident;
-            }
-
-            $incident = $this->incidentRepository->create([
-                'type' => $type,
-                'severity' => $severity,
-                'status' => IncidentStatus::DETECTED,
-                'fingerprint' => $fingerprint,
-                'title' => mb_substr($title, 0, 255),
-                'description' => $description,
-                'section' => isset($context['section']) ? mb_substr($context['section'], 0, 255) : null,
-                'user_id' => $context['user_id'] ?? null,
-                'ip' => $context['ip'] ?? null,
-                'context' => $context['extra'] ?? null,
-                'occurrences' => 1,
-                'first_seen_at' => $now,
-                'last_seen_at' => $now,
-            ]);
-
-            $this->announce($incident);
-
-            return $incident;
+            return null;
         } catch (Throwable $exception) {
             // Базы нет (или сломалась запись) — всё равно сообщаем, но не чаще раза в 10 минут
             // на одну проблему: файловый кэш живёт и без базы.
@@ -94,6 +74,52 @@ class IncidentService
         } finally {
             self::$reporting = false;
         }
+    }
+
+    /**
+     * Найти открытый инцидент с этим отпечатком или завести новый. Вызывается под замком.
+     */
+    private function recordIncident(
+        string $type,
+        IncidentSeverity $severity,
+        string $title,
+        ?string $description,
+        array $context,
+        string $fingerprint
+    ): Incident {
+        $now = now();
+        $incident = $this->incidentRepository->findOpenByFingerprint($fingerprint);
+
+        if ($incident) {
+            $this->incidentRepository->registerOccurrence($incident, $now);
+
+            // Раздел сначала тормозил (средняя), потом упал (высокая) — это уже другая тревога.
+            if ($severity->rank() > $incident->severity->rank()) {
+                $this->escalate($incident, $severity, $title, $description);
+            }
+
+            return $incident;
+        }
+
+        $incident = $this->incidentRepository->create([
+            'type' => $type,
+            'severity' => $severity,
+            'status' => IncidentStatus::DETECTED,
+            'fingerprint' => $fingerprint,
+            'title' => mb_substr($title, 0, 255),
+            'description' => $description,
+            'section' => isset($context['section']) ? mb_substr($context['section'], 0, 255) : null,
+            'user_id' => $context['user_id'] ?? null,
+            'ip' => $context['ip'] ?? null,
+            'context' => $context['extra'] ?? null,
+            'occurrences' => 1,
+            'first_seen_at' => $now,
+            'last_seen_at' => $now,
+        ]);
+
+        $this->announce($incident);
+
+        return $incident;
     }
 
     /**
@@ -301,10 +327,10 @@ class IncidentService
             $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
 
             if (Cache::add('monitoring:alerts-flood:'.$incident->type, true, now()->addMinutes($config['window_minutes']))) {
-                $this->notifier->sendText(
+                $this->deliver(fn () => $this->notifier->sendText(
                     '⚠️ <b>Много однотипных инцидентов</b>: «'.$this->escape($incident->title).'» и похожие. '
                     ."Следующие {$config['window_minutes']} мин. такие не присылаю — список в админке «Инциденты»."
-                );
+                ));
             }
 
             return;
@@ -313,9 +339,11 @@ class IncidentService
         RateLimiter::hit($key, $config['window_minutes'] * 60);
 
         // Не дошло — last_notified_at остаётся пустым, и remindUnresolved() отправит заново.
-        if ($this->notifier->notifyDetected($incident)) {
-            $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
-        }
+        $this->deliver(function () use ($incident) {
+            if ($this->notifier->notifyDetected($incident)) {
+                $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
+            }
+        });
     }
 
     private function escalate(Incident $incident, IncidentSeverity $severity, string $title, ?string $description): void
@@ -326,9 +354,35 @@ class IncidentService
             'description' => $description,
         ]);
 
-        if ($this->notifier->notifyEscalated($incident)) {
-            $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
+        $this->deliver(function () use ($incident) {
+            if ($this->notifier->notifyEscalated($incident)) {
+                $this->incidentRepository->update($incident, ['last_notified_at' => now()]);
+            }
+        });
+    }
+
+    /**
+     * Отправка в Telegram. В веб-запросе — после того, как ответ ушёл пользователю: Telegram
+     * может отвечать до 30 с, и пользователь ждал бы его. always — и после ответа 500, ради
+     * которого тревога чаще всего и отправляется. В консоли отложенное не выполняется — сразу.
+     */
+    private function deliver(Closure $send): void
+    {
+        $safely = function () use ($send) {
+            try {
+                $send();
+            } catch (Throwable $exception) {
+                Log::error('Failed to deliver monitoring alert.', ['exception' => $exception::class]);
+            }
+        };
+
+        if (app()->runningInConsole()) {
+            $safely();
+
+            return;
         }
+
+        defer($safely, always: true);
     }
 
     /**
@@ -360,11 +414,11 @@ class IncidentService
                 return;
             }
 
-            $this->notifier->sendText(
+            $this->deliver(fn () => $this->notifier->sendText(
                 $severity->icon().' <b>'.$severity->label()."</b> (не записано в базу)\n<b>"
                 .htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</b>'
                 .($description ? "\n📝 ".htmlspecialchars(mb_strimwidth($description, 0, 1000, '…'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : '')
-            );
+            ));
         } catch (Throwable) {
             // Здесь сообщать уже некуда.
         }

@@ -256,3 +256,21 @@ test('a problem that gets worse raises the severity of the open incident and ale
         ->and(Incident::query()->count())->toBe(1);
     Telegraph::assertSent('Проблема стала серьёзнее', exact: false);
 });
+
+test('an incident being recorded by a parallel request is not recorded twice', function () {
+    monitoringFakeTelegram();
+    config()->set('monitoring.lock_wait_seconds', 0);
+    // Параллельный запрос держит замок на этот же отпечаток.
+    $lock = Illuminate\Support\Facades\Cache::lock('monitoring:incident:'.sha1('parallel-fp'), 10);
+    $lock->get();
+
+    $result = app(IncidentService::class)->report('test', IncidentSeverity::HIGH, 'Параллельно', null, [], 'parallel-fp');
+
+    expect($result)->toBeNull()
+        ->and(Incident::query()->count())->toBe(0);
+    Telegraph::assertNothingSent();
+
+    $lock->release();
+    app(IncidentService::class)->report('test', IncidentSeverity::HIGH, 'Параллельно', null, [], 'parallel-fp');
+    expect(Incident::query()->count())->toBe(1);
+});
