@@ -118,8 +118,9 @@
 
 - Фоновые задачи — `ShouldQueue` jobs (`app/Jobs/`), драйвер `database`. Запуск воркера обязателен в
   проде (`queue:work`).
-- Периодические задачи — `app/Console/Kernel.php` + команды `app/Console/Commands/`. В проде нужен
-  cron `schedule:run`.
+- Периодические задачи — `Schedule::command(...)` в `routes/console.php` + команды
+  `app/Console/Commands/`. На сервере одна строка cron `schedule:run`; новую задачу добавь и в
+  `tests/Feature/Console/ScheduleTest.php`.
 
 ---
 

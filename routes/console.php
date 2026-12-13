@@ -6,11 +6,30 @@ use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote')->hourly();
+})->purpose('Display an inspiring quote');
 
 /*
-| Бот обнаружения ошибок (App\Services\Monitoring). Расписание — здесь: app/Console/Kernel.php
-| в этом скелете Laravel 11 не загружается. Время — по APP_TIMEZONE (Asia/Almaty).
+| Всё расписание приложения — здесь. На сервере в crontab одна строка:
+|   * * * * * cd /var/www/jumystap.kz && php artisan schedule:run >> /dev/null 2>&1
+| Время — по APP_TIMEZONE (Asia/Almaty), не по часовому поясу сервера.
+*/
+
+// Сертификаты из Bitrix, пол по имени (Gender API), архивация — то, что раньше стояло
+// отдельными строками в crontab сервера, с теми же временами.
+Schedule::command('app:get-certificates work')->dailyAt('00:01');
+Schedule::command('app:get-certificates digital')->dailyAt('01:01');
+Schedule::command('app:delete-certificates work')->dailyAt('02:01');
+Schedule::command('app:delete-certificates digital')->dailyAt('03:01');
+Schedule::command('app:announcements:archive-old')->dailyAt('00:10');
+Schedule::command('app:fix-gender 1')->dailyAt('12:45');
+Schedule::command('app:fix-gender 2')->dailyAt('13:45');
+Schedule::command('app:fix-gender 3')->dailyAt('14:35');
+// Перепубликация 5 вакансий ТОП / СРОЧНО / постоянных в день (задача августа 2026). Расписание
+// лежало в app/Console/Kernel.php, который в Laravel 11 не загружается, и не запускалось.
+Schedule::command('app:announcements:republish')->dailyAt('07:00');
+
+/*
+| Бот обнаружения ошибок (App\Services\Monitoring).
 | withoutOverlapping(10): по умолчанию блокировка живёт сутки, и перезапуск планировщика
 | посреди проверки (деплой) выключал бы её до следующего дня.
 */

@@ -163,9 +163,8 @@ JSON-ответы формируются через трейт `App\Traits\ApiRe
 jumystap/
 ├── app/
 │   ├── Console/
-│   │   ├── Commands/        # GetCertificates, UpdateCertificates, DeleteCertificates,
-│   │   │                    #   FixGender, ArchiveOldAnnouncements
-│   │   └── Kernel.php       # расписание (daily 00:01–04:01)
+│   │   └── Commands/        # GetCertificates, UpdateCertificates, DeleteCertificates,
+│   │                        #   FixGender, ArchiveOldAnnouncements (расписание — routes/console.php)
 │   ├── Enums/               # AdStatus, AdType, AnnouncementStatus, Roles, PriceType,
 │   │                        #   EmploymentType, WorkSchedule, EducationLevel,
 │   │                        #   DrivingLicenseCategory, NotificationChannel

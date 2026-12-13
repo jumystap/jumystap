@@ -16,8 +16,8 @@ This repo is prepared for long-term AI-assisted development. Read these before n
 
 Some of those files predate later changes. This file was re-verified against the code on
 2026-12-11; where they disagree, trust it: forms use Inertia `useForm` (not react-hook-form), the
-admin UI is Blade, the schedule in `app/Console/Kernel.php` never runs, and Pint must not be run
-repo-wide.
+admin UI is Blade, the whole schedule lives in `routes/console.php` (run by one `schedule:run` cron
+line), and Pint must not be run repo-wide.
 
 ## Mandatory workflow
 
@@ -82,7 +82,7 @@ php artisan app:get-certificates {work|digital}        # Bitrix certificate sync
 php artisan app:update-certificates {work|digital}
 php artisan app:delete-certificates {work|digital}
 php artisan app:fix-gender {arg}                       # Gender API; the argument is required
-php artisan app:announcements:archive-old              # archive vacancies older than 6 months
+php artisan app:announcements:archive-old              # archive vacancies not updated for 3 months (except top/urgent/permanent)
 php artisan app:announcements:republish                # bump the oldest promoted vacancies
 php artisan app:announcement-visits:backfill {--chunk=2000}
 php artisan app:users:free-deleted-contacts {--dry-run}
@@ -113,7 +113,7 @@ Everything passed to `Inertia::render` is serialized into the page HTML, readabl
 
 ### Scheduling
 
-`bootstrap/app.php` uses the Laravel 11 skeleton, so `App\Console\Kernel` is never loaded and the schedule defined in `app/Console/Kernel.php` (certificate sync, fix-gender, republish) does not run — `php artisan schedule:list` shows only the stock `inspire`. Schedules belong in `routes/console.php`.
+All scheduled jobs live in `routes/console.php` (Laravel 11 skeleton; there is no `app/Console/Kernel.php` — it was dead code and was removed on 2026-12-13). Production runs them from a single crontab line, `* * * * * cd /var/www/jumystap.kz && php artisan schedule:run >> /dev/null 2>&1`, so times follow `APP_TIMEZONE` (Asia/Almaty), not the server's zone. Before that date the server crontab ran certificate sync, fix-gender and archive-old directly; when switching, replace those lines with the `schedule:run` line in the same deploy or they run twice. `tests/Feature/Console/ScheduleTest.php` pins every job and its time.
 
 ### Frontend (Inertia + React)
 

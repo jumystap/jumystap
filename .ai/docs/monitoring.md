@@ -20,6 +20,8 @@
   `app:monitoring:remind` (каждые 10 мин), `app:monitoring:check-applications` (10:00),
   `app:monitoring:weekly-digest` (пн 09:00), `app:monitoring:check-activity` и
   `app:monitoring:check-sections` (каждые 5 мин).
+  На сервере в crontab должна быть строка `* * * * * cd /var/www/jumystap.kz && php artisan schedule:run`
+  — без неё ни одна из этих команд не запустится (см. «Scheduling» в CLAUDE.md).
 - Внешний сторож доступности (ставится на другой сервер) — `tools/uptime-watcher/`.
 
 ## Правила ядра (после ревью 2026-12-11)

@@ -13,7 +13,7 @@
   `CertificateController` (web + `GET /api/certificates/{id}`), `CertificateStoreRequest`.
 - Команды синка (Bitrix): `GetCertificatesCommand` (`app:get-certificates {work|digital}`),
   `UpdateCertificatesCommand`, `DeleteCertificatesCommand`. Конфиг — `config/services.php` → bitrix.
-- Расписание: `app/Console/Kernel.php` (get 00:01/01:01, delete 02:01/03:01 daily).
+- Расписание: `routes/console.php` (get 00:01/01:01, delete 02:01/03:01 daily).
 - Админ: `Admin\CertificateController`, Blade `resources/views/admin/certificates/*`,
   `Pages/Admin/AdminCertificates.jsx`.
 
