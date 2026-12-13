@@ -54,13 +54,9 @@ class VerificationController extends Controller
             }
         }
 
-        $sentCodes = Code::query()
-            ->where(['receiver' => $receiver, 'type' => $type])
-            ->whereDate('created_at', today())
-            ->withTrashed()
-            ->count();
-        if ($sentCodes > 5) {
-            return $this->sendResponseError(trans('verification.limit'));
+        $limitError = $this->verificationService->sendLimitError($receiver, $type, (string) $request->ip());
+        if ($limitError !== null) {
+            return $this->sendResponseError($limitError);
         }
 
         $codeExist = Code::query()->firstWhere(['receiver' => $receiver, 'type' => $type]);
@@ -88,6 +84,7 @@ class VerificationController extends Controller
                 'type' => $type,
             ];
             Code::query()->create($data);
+            $this->verificationService->recordSent((string) $request->ip());
         }
 
         return $this->sendResponseSuccess(trans('verification.sent'));

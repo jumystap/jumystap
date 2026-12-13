@@ -15,6 +15,18 @@ class CodeRepository
         return Code::query()->where(['receiver' => $receiver, 'type' => $type])->latest('id')->first();
     }
 
+    /**
+     * Сколько кодов этого типа отправлено номеру сегодня, включая погашенные.
+     */
+    public function countSentToday(string $receiver, string $type): int
+    {
+        return Code::query()
+            ->withTrashed()
+            ->where(['receiver' => $receiver, 'type' => $type])
+            ->whereDate('created_at', today())
+            ->count();
+    }
+
     public function wasIssuedToday(string $receiver, string $type, string $code): bool
     {
         return Code::query()

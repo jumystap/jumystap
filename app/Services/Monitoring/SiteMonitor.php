@@ -99,6 +99,37 @@ class SiteMonitor
         ));
     }
 
+    /**
+     * Сайт отправил суточный максимум SMS — дальше коды не уходят никому.
+     */
+    public function smsDailyLimitReached(int $limit): void
+    {
+        $this->incidentService->quietly(fn () => $this->incidentService->report(
+            'sms_daily_limit',
+            IncidentSeverity::CRITICAL,
+            'Исчерпан суточный лимит SMS',
+            "Отправлено {$limit} SMS за сутки — новые коды не уходят, регистрация и смена пароля стоят. "
+                .'Обычно это массовая отправка на чужие номера; если нагрузка настоящая — поднимите SMS_DAILY_LIMIT.',
+            ['section' => 'POST /api/send-verification-code'],
+            'sms_daily_limit|'.now()->toDateString()
+        ));
+    }
+
+    /**
+     * С одного IP запрашивают SMS на много номеров — массовая рассылка за наш счёт.
+     */
+    public function smsIpLimitReached(string $ip): void
+    {
+        $this->incidentService->quietly(fn () => $this->incidentService->report(
+            'sms_ip_limit',
+            IncidentSeverity::HIGH,
+            'Массовые запросы SMS с одного IP',
+            'IP упёрся в лимит SMS (10 в час или 20 в сутки) — новые запросы отклоняются.',
+            ['section' => 'POST /api/send-verification-code', 'ip' => $ip],
+            'sms_ip_limit|'.$ip
+        ));
+    }
+
     private function detectFailedLogin(Request $request, ?string $phone): void
     {
         $config = config('monitoring.failed_logins');

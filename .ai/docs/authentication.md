@@ -33,3 +33,6 @@ PasswordConfirmation, EmailVerification).
   `POST /register` и `POST /restore_password` требуют `verificationCode`, подтверждённый не раньше
   30 мин назад для этого номера и типа (`register`/`forgot`), и гасят его. До этого код проверял
   только браузер: `/restore_password` менял пароль любого номера, `/register` принимал чужой номер.
+- Отправка SMS: не больше 5 кодов на номер и тип в сутки, 10 в час и 20 в сутки с одного IP,
+  `SMS_DAILY_LIMIT` (500) на весь сайт за сутки. Упор в лимит IP — инцидент `sms_ip_limit`,
+  в общий потолок — критичный `sms_daily_limit` (коды перестают уходить всем).

@@ -25,6 +25,14 @@ class VerificationService
     /** Проверок кода с одного IP в минуту (по всем номерам). */
     private const CHECKS_PER_IP_PER_MINUTE = 20;
 
+    /** SMS на один номер в сутки (по каждому типу: регистрация, смена пароля). */
+    private const SMS_PER_RECEIVER_PER_DAY = 5;
+
+    /** SMS на один IP: в час и в сутки. Весь сайт в пиковый день отправлял ~150. */
+    private const SMS_PER_IP_PER_HOUR = 10;
+
+    private const SMS_PER_IP_PER_DAY = 20;
+
     public function __construct(
         private readonly CodeRepository $codeRepository,
         private readonly SiteMonitor $siteMonitor
@@ -33,6 +41,43 @@ class VerificationService
     public static function normalizePhone(string $phone): string
     {
         return preg_replace('/\D+/', '', $phone);
+    }
+
+    /**
+     * Можно ли отправить ещё одно SMS. Лимиты считают только отправленные SMS — это деньги.
+     *
+     * @return string|null текст ошибки для пользователя или null, если можно
+     */
+    public function sendLimitError(string $receiver, string $type, string $ip): ?string
+    {
+        if ($this->codeRepository->countSentToday($receiver, $type) >= self::SMS_PER_RECEIVER_PER_DAY) {
+            return trans('verification.limit');
+        }
+
+        $dailyLimit = (int) config('services.smsc.daily_limit');
+
+        // Общий потолок — защита бюджета: перебор по тысячам номеров с разных IP.
+        if (RateLimiter::tooManyAttempts($this->siteDailyKey(), $dailyLimit)) {
+            $this->siteMonitor->smsDailyLimitReached($dailyLimit);
+
+            return trans('verification.sms_unavailable');
+        }
+
+        if (RateLimiter::tooManyAttempts('sms:ip-hour:'.$ip, self::SMS_PER_IP_PER_HOUR)
+            || RateLimiter::tooManyAttempts($this->ipDailyKey($ip), self::SMS_PER_IP_PER_DAY)) {
+            $this->siteMonitor->smsIpLimitReached($ip);
+
+            return trans('verification.limit');
+        }
+
+        return null;
+    }
+
+    public function recordSent(string $ip): void
+    {
+        RateLimiter::hit('sms:ip-hour:'.$ip, 3600);
+        RateLimiter::hit($this->ipDailyKey($ip), 86400);
+        RateLimiter::hit($this->siteDailyKey(), 86400);
     }
 
     /**
@@ -101,6 +146,16 @@ class VerificationService
         $this->codeRepository->delete($verified);
 
         return true;
+    }
+
+    private function siteDailyKey(): string
+    {
+        return 'sms:site-day:'.now()->toDateString();
+    }
+
+    private function ipDailyKey(string $ip): string
+    {
+        return 'sms:ip-day:'.$ip.':'.now()->toDateString();
     }
 
     private function findVerified(string $receiver, string $type, string $code): ?Code

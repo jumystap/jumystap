@@ -39,6 +39,8 @@ return [
         'base_uri' => env('SMSC_URI'),
         'login'    => env('SMSC_LOGIN'),
         'password' => env('SMSC_PSW'),
+        // Потолок SMS на весь сайт за сутки (пиковый день — ~150): защита бюджета.
+        'daily_limit' => (int) env('SMS_DAILY_LIMIT', 500),
     ],
 
     'bitrix'=> [

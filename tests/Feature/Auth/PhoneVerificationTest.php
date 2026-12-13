@@ -143,3 +143,51 @@ test('one address cannot check codes faster than twenty a minute', function () {
     checkPhoneCode('77075559999', 'register', '135790', '198.51.100.67')->assertJson(['success' => true]);
     expect(Incident::query()->where('type', 'sms_code_bruteforce_ip')->sole()->ip)->toBe('198.51.100.66');
 });
+
+// --- Лимиты отправки SMS ---
+
+function requestPhoneCode(string $phone, string $ip = '203.0.113.40')
+{
+    return test()->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/api/send-verification-code', ['channel' => 1, 'receiver' => $phone, 'type' => 'register']);
+}
+
+test('one number gets at most five codes a day', function () {
+    $this->mock(App\Services\Notification\NotificationService::class)->shouldReceive('sendSms')->andReturn(true);
+
+    foreach (range(1, 5) as $attempt) {
+        requestPhoneCode('77075551111')->assertJson(['success' => true]);
+        $this->travel(61)->seconds();
+    }
+
+    requestPhoneCode('77075551111')->assertJson(['success' => false, 'message' => trans('verification.limit')]);
+    expect(Code::withTrashed()->where('receiver', '77075551111')->count())->toBe(5);
+});
+
+test('one address cannot send codes to many numbers', function () {
+    config()->set('monitoring.alerts_chat_id', null);
+    $sms = $this->mock(App\Services\Notification\NotificationService::class);
+    $sms->shouldReceive('sendSms')->times(11)->andReturn(true);
+
+    foreach (range(1, 10) as $i) {
+        requestPhoneCode('770755520'.str_pad((string) $i, 2, '0', STR_PAD_LEFT), '198.51.100.80')->assertJson(['success' => true]);
+    }
+
+    requestPhoneCode('77075552099', '198.51.100.80')->assertJson(['success' => false, 'message' => trans('verification.limit')]);
+    requestPhoneCode('77075552099', '198.51.100.81')->assertJson(['success' => true]);
+    expect(Incident::query()->where('type', 'sms_ip_limit')->sole()->ip)->toBe('198.51.100.80');
+});
+
+test('the whole site stops sending at the daily SMS ceiling and raises a critical alert', function () {
+    config()->set('monitoring.alerts_chat_id', null);
+    config()->set('services.smsc.daily_limit', 3);
+    $this->mock(App\Services\Notification\NotificationService::class)->shouldReceive('sendSms')->times(3)->andReturn(true);
+
+    foreach (range(1, 3) as $i) {
+        requestPhoneCode("7707555300{$i}", "198.51.100.{$i}")->assertJson(['success' => true]);
+    }
+
+    requestPhoneCode('77075553009', '198.51.100.9')
+        ->assertJson(['success' => false, 'message' => trans('verification.sms_unavailable')]);
+    expect(Incident::query()->where('type', 'sms_daily_limit')->sole()->severity)->toBe(App\Enums\IncidentSeverity::CRITICAL);
+});
