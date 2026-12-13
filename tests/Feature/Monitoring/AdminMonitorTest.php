@@ -43,11 +43,11 @@ function updateUserAsAdmin(User $admin, User $target, array $override = [])
     ], $override));
 }
 
-test('admin changes are logged without passwords, plain list views are not', function () {
+test('admin changes are logged without passwords, views without user data are not', function () {
     $admin = auditAdmin();
     $target = User::factory()->create();
 
-    $this->actingAs($admin)->get(route('admin.users.index'))->assertOk();
+    $this->actingAs($admin)->get(route('admin.incidents.index'))->assertOk();
     updateUserAsAdmin($admin, $target, ['password' => 'new-secret-1', 'password_confirmation' => 'new-secret-1'])
         ->assertRedirect();
 
@@ -226,4 +226,21 @@ test('admin actions still work when the audit checks fail', function () {
     $this->actingAs($admin)->delete(route('admin.users.destroy', $target))->assertRedirect(route('admin.users.index'));
 
     expect($target->fresh()->trashed())->toBeTrue();
+});
+
+test('views of user data are logged and a run of them raises an incident', function () {
+    config()->set('monitoring.admin.user_data_reads_per_10_minutes', 3);
+    $moderator = auditAdmin(Roles::MODERATOR);
+    $seeker = User::factory()->create();
+
+    $this->actingAs($moderator)->get(route('admin.users.index'))->assertOk();
+    $this->actingAs($moderator)->get(route('admin.users.edit', $seeker))->assertOk();
+    expect(adminIncidents('admin_mass_user_data_reads'))->toBeEmpty();
+
+    $this->actingAs($moderator)->get(route('admin.users.index', ['page' => 2]))->assertOk();
+
+    expect(auditedActions()->pluck('action')->all())->toBe(['admin.users.index', 'admin.users.edit', 'admin.users.index']);
+    $incident = adminIncidents('admin_mass_user_data_reads')->sole();
+    expect($incident->user_id)->toBe($moderator->id)
+        ->and($incident->severity)->toBe(IncidentSeverity::MEDIUM);
 });

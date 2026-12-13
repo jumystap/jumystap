@@ -94,6 +94,7 @@ class AdminMonitor
 
         if ($request->isMethodSafe()) {
             $this->detectMassExport($request, $user, $action);
+            $this->detectMassUserDataReads($request, $user, $action);
 
             return;
         }
@@ -223,6 +224,34 @@ class AdminMonitor
             "{$this->who($user)}: {$count} выгрузок ({$action}) за час.",
             ['section' => 'Админка', 'user_id' => $user->id, 'ip' => $request->ip()],
             'admin_mass_export|'.$user->id
+        );
+    }
+
+    /**
+     * Админ листает списки и карточки пользователей подряд — похоже на выкачивание базы.
+     */
+    private function detectMassUserDataReads(Request $request, User $user, string $action): void
+    {
+        $reads = config('monitoring.admin.user_data_reads');
+
+        if (! in_array($action, $reads, true)) {
+            return;
+        }
+
+        $count = $this->adminActionRepository->countActionsSince($user->id, $reads, now()->subMinutes(10));
+
+        if ($count < config('monitoring.admin.user_data_reads_per_10_minutes')) {
+            return;
+        }
+
+        $this->incidentService->report(
+            'admin_mass_user_data_reads',
+            IncidentSeverity::MEDIUM,
+            'Массовый просмотр данных пользователей в админке',
+            "{$this->who($user)}: {$count} просмотров списков и карточек пользователей, резюме и откликов за 10 мин. "
+                .'Проверьте журнал действий.',
+            ['section' => 'Админка', 'user_id' => $user->id, 'ip' => $request->ip()],
+            'admin_mass_user_data_reads|'.$user->id
         );
     }
 

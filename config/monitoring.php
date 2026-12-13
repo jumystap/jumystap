@@ -113,8 +113,25 @@ return [
         'audited_reads' => [
             'admin.codes.index',
             'admin.placement-surveys.export',
-            'admin.users.info',
         ],
+        // Страницы с личными данными пользователей: каждый просмотр пишется в журнал, а слишком
+        // много за 10 минут — инцидент (так выкачивают базу через админку).
+        'user_data_reads' => [
+            'admin.users.index',
+            'admin.users.search',
+            'admin.users.show',
+            'admin.users.edit',
+            'admin.users.info',
+            'admin.dashboard',
+            'admin.employees',
+            'admin.employers',
+            'admin.companies',
+            'admin.resumes.index',
+            'admin.resumes.show',
+            'admin.resumes.edit',
+            'admin.responses.index',
+        ],
+        'user_data_reads_per_10_minutes' => (int) env('MONITORING_ADMIN_USER_DATA_READS', 100),
         'audit_retention_days' => 365,
     ],
 ];

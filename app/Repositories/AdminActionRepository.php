@@ -48,6 +48,15 @@ class AdminActionRepository
             ->count();
     }
 
+    public function countActionsSince(int $userId, array $actions, CarbonInterface $since): int
+    {
+        return AdminAction::query()
+            ->where('user_id', $userId)
+            ->whereIn('action', $actions)
+            ->where('created_at', '>=', $since)
+            ->count();
+    }
+
     /**
      * Удаления, отклонения и массовые действия.
      */
