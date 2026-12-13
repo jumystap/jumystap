@@ -25,8 +25,10 @@ return new class extends Migration
             $table->string('ip', 45)->nullable();
             $table->json('context')->nullable();
             $table->unsignedInteger('occurrences')->default(1);
-            $table->timestamp('first_seen_at');
-            $table->timestamp('last_seen_at');
+            // useCurrent: на проде explicit_defaults_for_timestamp=OFF, и вторая NOT NULL timestamp
+            // без default получала '0000-00-00' — миграция падала с 1067 Invalid default value.
+            $table->timestamp('first_seen_at')->useCurrent();
+            $table->timestamp('last_seen_at')->useCurrent();
             $table->timestamp('last_notified_at')->nullable();
             $table->string('status_changed_by')->nullable();
             $table->timestamp('status_changed_at')->nullable();
