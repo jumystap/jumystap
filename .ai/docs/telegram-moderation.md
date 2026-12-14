@@ -16,6 +16,10 @@
 - `/help` — заглушка.
 - `accept` (callback с id+chat_id) — `Announcement` → `ACTIVE`, `published_at = now()`, лог + ответ.
 - `reject` — `Announcement` → `BLOCKED`, лог + ответ.
+- `acceptMorning` («Принять, выложить в 9:00») — вакансия остаётся ON_MODERATION с `publish_at` = ближайшие
+  9:00, её выложит `app:announcements:publish-scheduled`. В отличие от accept/reject работает только по
+  нажатию кнопки и только в чате модерации вакансий (первый `TelegramAdmin`), `chat_id` из `callback_data`
+  не берёт; вакансию, которую уже приняли/отклонили, не трогает.
 - Неизвестная команда — «Неизвестная команда».
 
 ## Поток

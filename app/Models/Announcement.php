@@ -55,6 +55,7 @@ class Announcement extends Model
         'archived_at',
         'status',
         'published_at',
+        'publish_at',
         'payment_status',
         'payed_until',
         'work_time',
@@ -87,6 +88,7 @@ class Announcement extends Model
         'status' => AnnouncementStatus::class,
         'archive_reason' => AnnouncementArchiveReason::class,
         'archived_at' => 'datetime',
+        'publish_at' => 'datetime',
         'is_permanent' => 'boolean',
     ];
 

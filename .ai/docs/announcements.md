@@ -12,8 +12,10 @@
   Observer: `AnnouncementObserver`. Rule: `CheckAnnouncementAuthor`.
 - Реквесты: `AnnouncementCreateRequest`, `AnnouncementUpdateRequest`, `AnnouncementArchiveRequest`,
   `AnnouncementRepublishRequest`.
-- Модерация: `app/Telegram/Handler.php` (accept → ACTIVE+published_at; reject → BLOCKED).
-- Команда: `ArchiveOldAnnouncementsCommand` (`app:announcements:archive-old`, >6 мес.).
+- Модерация: `app/Telegram/Handler.php` (accept → ACTIVE+published_at; reject → BLOCKED;
+  acceptMorning → отложенная публикация в ближайшие 9:00).
+- Команды: `ArchiveOldAnnouncementsCommand` (`app:announcements:archive-old`, >6 мес.),
+  `PublishScheduledAnnouncementsCommand` (`app:announcements:publish-scheduled`, каждую минуту).
 - Админ: `routes/admin.php` resource announcements; Blade `resources/views/admin/announcements/*`.
 - Страницы: `Pages/Announcement.jsx`, `Pages/Announcements.jsx`, `Pages/Company/CreateAnnouncement.jsx`,
   `Pages/Company/UpdateAnnouncement.jsx`, `Pages/Company/CompanyAnnouncement.jsx`.
@@ -22,6 +24,18 @@
 ## Поток
 Создание → модерация (Telegram-уведомление админам) → accept/reject → ACTIVE/BLOCKED →
 история изменений → архивация по сроку.
+
+## Отложенная публикация (`publish_at`)
+Модератор принимает вакансию, но она выходит в назначенное время: в админке поле «Опубликовать в»
+(кнопка-подсказка — ближайшие 09:00), в Telegram кнопка «Принять, выложить в 9:00». До этого времени
+статус остаётся ON_MODERATION, а `publish_at` хранит время; `app:announcements:publish-scheduled`
+ставит ACTIVE + `published_at` и обнуляет `publish_at`. Таймер отменяется: любой сменой статуса без
+нового времени (`AnnouncementObserver::updating`) и правкой вакансии работодателем
+(`AnnouncementController::update` — статус там уже «На модерации», поэтому явно). Уже активную
+вакансию отложить нельзя; блокировка или архив в админке сбрасывают таймер без ошибки, а «время в
+будущем» проверяется только у нового времени. Вакансии заблокированных и удалённых работодателей команда
+не выкладывает (блокировка архивирует только активные, а отложенная числится «на модерации»). Расчёт «ближайших 9 утра» — `AnnouncementService::nextMorningPublication`,
+по APP_TIMEZONE. Работодатель всё это время видит «На модерации».
 
 ## Поиск «Найти работу» (`/announcements`)
 Фильтры собирает `AnnouncementController::index`, применяет `AnnouncementRepository::getAllActiveAnnouncements`;
@@ -34,7 +48,7 @@
 Unit: `tests/Unit/Services/AnnouncementServiceTest.php`, `tests/Unit/Repositories/AnnouncementRepositoryTest.php`.
 Feature (`tests/Feature/Controllers/`): `AnnouncementPagesTest`, `AnnouncementResponseTest`,
 `AnnouncementEducationTest`, `AnnouncementSectionLengthTest`, `AnnouncementRemoteFilterTest`,
-`AnnouncementAddressTest`.
+`AnnouncementAddressTest`, `ScheduledPublicationTest` (отложенная публикация).
 
 ## TODO / уточнить
 - Точные условия/триггеры переходов между статусами (кто и когда ставит ARCHIVED помимо команды).

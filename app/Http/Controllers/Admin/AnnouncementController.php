@@ -11,6 +11,8 @@ use App\Models\Announcement;
 use App\Models\City;
 use App\Models\Role;
 use App\Models\SpecializationCategory;
+use App\Services\AnnouncementService;
+use Carbon\Carbon;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Application;
@@ -92,10 +94,11 @@ class AnnouncementController extends Controller
             ->with('search', $search);
     }
 
-    public function edit(Announcement $announcement)
+    public function edit(Announcement $announcement, AnnouncementService $announcementService)
     {
         return view('admin.announcements.edit', compact('announcement'))
-            ->with('statuses', AnnouncementStatus::labels());
+            ->with('statuses', AnnouncementStatus::labels())
+            ->with('nextMorning', $announcementService->nextMorningPublication());
     }
 
     /**
@@ -105,9 +108,15 @@ class AnnouncementController extends Controller
     {
         $validated = $request->validated();
 
-        if ((int) $validated['status'] === AnnouncementStatus::ACTIVE->value && (isset($validated['publish']) || $announcement->status->value != AnnouncementStatus::ACTIVE->value)) {
+        if (! empty($validated['publish_at'])) {
+            // Принята, но выйдет в назначенное время (app:announcements:publish-scheduled);
+            // до тех пор остаётся на модерации.
+            $validated['status'] = AnnouncementStatus::ON_MODERATION->value;
+            $validated['publish_at'] = Carbon::parse($validated['publish_at']);
+        } elseif ((int) $validated['status'] === AnnouncementStatus::ACTIVE->value && (isset($validated['publish']) || $announcement->status->value != AnnouncementStatus::ACTIVE->value)) {
             $validated['published_at'] = now();
         }
+        $validated['publish_at'] ??= null;
         $validated['is_top'] = $validated['is_top'] ?? 0;
         $validated['is_urgent'] = $validated['is_urgent'] ?? 0;
         $validated['is_permanent'] = $validated['is_permanent'] ?? 0;

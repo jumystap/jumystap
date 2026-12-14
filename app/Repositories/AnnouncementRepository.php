@@ -2,6 +2,7 @@
 
 namespace App\Repositories;
 
+use App\Enums\AnnouncementStatus;
 use App\Models\Announcement;
 use App\Models\Specialization;
 use App\Models\Favorite;
@@ -246,6 +247,34 @@ class AnnouncementRepository
                 'published_at' => now(),
                 'updated_at' => now(),
             ]);
+    }
+
+    /**
+     * Выкладывает вакансии, чьё время отложенной публикации наступило. По одной через модель,
+     * чтобы AnnouncementObserver записал смену статуса в историю.
+     */
+    public function publishDueScheduled(): int
+    {
+        $published = 0;
+
+        Announcement::query()
+            ->where('status', AnnouncementStatus::ON_MODERATION->value)
+            ->where('publish_at', '<=', now())
+            // Блокировка архивирует только активные вакансии, отложенная ждёт как «на модерации» —
+            // не выкладываем её за заблокированного или удалённого (whereHas пропускает trashed) автора.
+            ->whereHas('user', fn ($query) => $query->where('is_blocked', false))
+            // По id, а не страницами: опубликованные выпадают из выборки и сдвигали бы смещение.
+            ->lazyById()
+            ->each(function (Announcement $announcement) use (&$published) {
+                $announcement->update([
+                    'status' => AnnouncementStatus::ACTIVE->value,
+                    'published_at' => now(),
+                    'publish_at' => null,
+                ]);
+                $published++;
+            });
+
+        return $published;
     }
 
     public function getAnnouncementById($id): ?Announcement

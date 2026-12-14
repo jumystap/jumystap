@@ -266,6 +266,8 @@ class AnnouncementController extends Controller
         try {
             $success = $this->announcementService->updateAnnouncement($id, array_merge($validated, [
                 'status' => AnnouncementStatus::ON_MODERATION->value,
+                // Изменённый текст проверяется заново: прежний таймер публикации отменяется.
+                'publish_at' => null,
             ]));
 
             if ($success) {
@@ -446,7 +448,11 @@ class AnnouncementController extends Controller
                             ->action('reject')
                             ->param('id', $announcement->id)
                             ->param('chat_id', $admin->chat_id),
-                    ]);
+                        Button::make('Принять, выложить в 9:00')
+                            ->action('acceptMorning')
+                            ->param('id', $announcement->id),
+                    ])
+                    ->chunk(2);
 
                 Telegraph::chat($admin->chat_id)
                     ->message($message)

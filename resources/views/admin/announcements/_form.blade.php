@@ -29,6 +29,29 @@
         <span class="invalid-feedback">{{ $message }}</span>
         @enderror
     </div>
+    @if ($announcement->status !== \App\Enums\AnnouncementStatus::ACTIVE)
+        <div class="form-group">
+            <label for="publish_at">{{ __('Опубликовать в') }}</label>
+            <div class="input-group">
+                <input name="publish_at" id="publish_at" type="datetime-local"
+                       class="form-control @error('publish_at') is-invalid @enderror"
+                       value="{{ old('publish_at', $announcement->publish_at?->format('Y-m-d\TH:i')) }}"
+                >
+                <div class="input-group-append">
+                    <button type="button" class="btn btn-outline-secondary"
+                            onclick="document.getElementById('publish_at').value = @js($nextMorning->format('Y-m-d\TH:i'))">
+                        {{ $nextMorning->format('d.m') }} {{ __('в') }} {{ $nextMorning->format('H:i') }}
+                    </button>
+                </div>
+                @error('publish_at')
+                <span class="invalid-feedback">{{ $message }}</span>
+                @enderror
+            </div>
+            <small class="form-text text-muted">
+                {{ __('Пусто — со статусом «Активный» вакансия выходит сразу. С временем — остаётся на модерации и выходит в указанное время (Алматы).') }}
+            </small>
+        </div>
+    @endif
     <div class="form-group">
         <label for="publish">{{ __('Опубликовать снова') }}</label>
         <input type="checkbox" name="publish" {{ old('publish') ? 'checked' : '' }} value="1">

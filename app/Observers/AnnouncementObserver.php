@@ -16,6 +16,17 @@ class AnnouncementObserver
     }
 
     /**
+     * Смена статуса без нового времени отменяет отложенную публикацию: иначе отклонённая или
+     * снова отправленная на модерацию вакансия вышла бы по старому таймеру без проверки.
+     */
+    public function updating(Announcement $announcement): void
+    {
+        if ($announcement->isDirty('status') && ! $announcement->isDirty('publish_at')) {
+            $announcement->publish_at = null;
+        }
+    }
+
+    /**
      * Handle the Announcement "updated" event.
      */
     public function updated(Announcement $announcement): void

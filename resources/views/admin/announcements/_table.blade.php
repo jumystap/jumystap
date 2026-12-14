@@ -33,6 +33,9 @@
                 <span class="badge badge-{{ $announcement->status->getClass() }}">
                 {{ $announcement->status->getLabel() }}
                 </span>
+                @if ($announcement->publish_at)
+                    <br><small class="text-muted">{{ __('Публикация') }} {{ $announcement->publish_at->format('d.m.Y H:i') }}</small>
+                @endif
             </td>
             <td>{{ \Carbon\Carbon::parse($announcement->created_at)->format('d.m.Y H:i:s') }}</td>
             <td>{{ \Carbon\Carbon::parse($announcement->updated_at)->format('d.m.Y H:i:s') }}</td>

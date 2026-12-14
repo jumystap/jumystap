@@ -27,6 +27,8 @@ Schedule::command('app:fix-gender 3')->dailyAt('14:35');
 // Перепубликация 5 вакансий ТОП / СРОЧНО / постоянных в день (задача августа 2026). Расписание
 // лежало в app/Console/Kernel.php, который в Laravel 11 не загружается, и не запускалось.
 Schedule::command('app:announcements:republish')->dailyAt('07:00');
+// Отложенная публикация: модератор принял вакансию и назначил время (по умолчанию 9 утра).
+Schedule::command('app:announcements:publish-scheduled')->everyMinute()->withoutOverlapping(10);
 
 /*
 | Бот обнаружения ошибок (App\Services\Monitoring).

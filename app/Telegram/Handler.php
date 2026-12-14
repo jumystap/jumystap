@@ -9,6 +9,7 @@ use App\Models\Announcement;
 use App\Models\Incident;
 use App\Models\TelegramAdmin;
 use App\Models\UserResume;
+use App\Services\AnnouncementService;
 use App\Services\Monitoring\IncidentService;
 use DefStudio\Telegraph\Handlers\WebhookHandler;
 use DefStudio\Telegraph\Models\TelegraphChat;
@@ -147,6 +148,49 @@ class Handler extends WebhookHandler
             Log::error('Failed to reject the resume.', ['resume_id' => $id ?? null, 'error' => $e->getMessage()]);
             return response()->json(['status' => 'error', 'message' => 'Failed to reject the resume.'], 500);
         }
+    }
+
+    /** Кнопка «Принять, выложить в 9:00» под новой вакансией: публикация в ближайшие 9 утра. */
+    public function acceptMorning(): void
+    {
+        // Только нажатие кнопки и только в чате модерации вакансий (туда их шлёт notifyAdmin).
+        if (! $this->callbackQuery) {
+            return;
+        }
+
+        $moderationChatId = (string) TelegramAdmin::query()->orderBy('id')->value('chat_id');
+        $chatId = (string) $this->callbackQuery->message()?->chat()?->id();
+
+        if ($moderationChatId === '' || $chatId !== $moderationChatId) {
+            $this->reply('Недоступно в этом чате');
+
+            return;
+        }
+
+        $announcement = Announcement::find((int) $this->data->get('id'));
+
+        if (! $announcement) {
+            $this->reply('Вакансия не найдена');
+
+            return;
+        }
+
+        if ($announcement->status !== AnnouncementStatus::ON_MODERATION) {
+            $this->reply('Уже: '.$announcement->status->getLabel());
+
+            return;
+        }
+
+        $service = app(AnnouncementService::class);
+        $publishAt = $service->nextMorningPublication();
+        $service->schedulePublication($announcement, $publishAt);
+
+        Log::info('Announcement scheduled for publication.', ['announcement_id' => $announcement->id, 'publish_at' => $publishAt]);
+
+        $this->reply('Будет опубликована '.$publishAt->format('d.m в H:i'));
+        Telegraph::chat($chatId)
+            ->message("Объявление ID {$announcement->id} принято и будет опубликовано {$publishAt->format('d.m.Y в H:i')}.")
+            ->send();
     }
 
     /** Кнопка «🛠 В работу» под сообщением бота мониторинга. */

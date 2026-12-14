@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AnnouncementStatus;
 use App\Models\Announcement;
 use App\Models\UserResume;
 use App\Repositories\AnnouncementRepository;
@@ -16,6 +17,8 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 class AnnouncementService
 {
     private const DAILY_RESPONSE_LIMIT = 30;
+
+    private const MORNING_PUBLICATION_HOUR = 9;
 
     protected $announcementRepository;
 
@@ -134,6 +137,28 @@ class AnnouncementService
     public function republishPromotedAnnouncements(int $limit = 5): int
     {
         return $this->announcementRepository->republishOldestPromoted($limit);
+    }
+
+    /** Ближайшие 9 утра по APP_TIMEZONE: сегодня, если ещё не наступили, иначе завтра. */
+    public function nextMorningPublication(): CarbonInterface
+    {
+        $morning = now()->setTime(self::MORNING_PUBLICATION_HOUR, 0);
+
+        return $morning->isFuture() ? $morning : $morning->addDay();
+    }
+
+    /** Вакансия принята, но выйдет в $at; до тех пор остаётся на модерации. */
+    public function schedulePublication(Announcement $announcement, CarbonInterface $at): void
+    {
+        $announcement->update([
+            'status' => AnnouncementStatus::ON_MODERATION->value,
+            'publish_at' => $at,
+        ]);
+    }
+
+    public function publishScheduledAnnouncements(): int
+    {
+        return $this->announcementRepository->publishDueScheduled();
     }
 
     public function deleteAnnouncement($id): bool
