@@ -44,7 +44,7 @@ return [
     ],
 
     'bitrix'=> [
-        'uri' => env('BITRIX_URI', 'https://crm.joltap.kz/rest/1/gsjlekv9xqpwgw3q/')
+        'uri' => env('BITRIX_URI')
     ],
 
     'telegram' => [
