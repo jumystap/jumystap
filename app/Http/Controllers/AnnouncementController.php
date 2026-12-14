@@ -244,7 +244,7 @@ class AnnouncementController extends Controller
         $specializations = SpecializationCategory::with('specialization')->get();
         $user = Auth::user();
 
-        if ($user && ($user->id == $announcement->user_id || $user->email == 'admin@example.com')) {
+        if ($user && ($user->id == $announcement->user_id || $user->hasRole(Roles::ADMIN))) {
             // Владельцу номер нужен для префилла формы; по умолчанию он скрыт в модели.
             $announcement->makeVisible('phone');
 

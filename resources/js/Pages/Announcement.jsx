@@ -278,7 +278,7 @@ export default function Announcement({ auth, announcement, canRespond, more_anno
                                                 <span className='font-bold'>{t('contact')}</span>
                                             </button>
                                         )}
-                                        {auth.user.email === 'admin@example.com' && (
+                                        {auth.user.role?.name === 'admin' && (
                                             <a href={`/announcements/update/${announcement.id}`}
                                                 className='text-white text-center shadow-lg shadow-blue-500/50 rounded-lg items-center w-full block bg-blue-500 py-2 px-5 md:px-10'>
                                                 <span className='font-bold'>{t('edit')}</span>
