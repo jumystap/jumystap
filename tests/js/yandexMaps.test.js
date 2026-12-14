@@ -4,11 +4,14 @@ import {
     bboxForCity,
     boundsForCity,
     centerForCity,
+    escapeHtml,
+    formatDistanceKm,
     hasCityCenter,
     hasCoordinates,
     isMappable,
     isRemoteCity,
     isVagueAddress,
+    roundCoord,
     stripCityPrefix,
     toCoords,
 } from '@/utils/yandexMaps';
@@ -150,5 +153,27 @@ describe('адрес в шапке вакансии', () => {
     it('оставляет адрес как есть, если префикса нет', () => {
         expect(stripCityPrefix('Момышулы 15/2', 'Астана')).toBe('Момышулы 15/2');
         expect(stripCityPrefix('', 'Алматы')).toBe('');
+    });
+});
+
+describe('фильтр «Работа рядом»', () => {
+    it('округляет координаты для ссылки до ~100 м', () => {
+        expect(roundCoord(51.128249)).toBe(51.128);
+        expect(roundCoord('71.43071')).toBe(71.431);
+    });
+
+    it('пишет расстояние метрами до километра и километрами с запятой дальше', () => {
+        expect(formatDistanceKm(0.348)).toBe('350 м');
+        expect(formatDistanceKm(0.001)).toBe('10 м');
+        expect(formatDistanceKm(0.998)).toBe('1 км');
+        expect(formatDistanceKm(1.23)).toBe('1,2 км');
+        expect(formatDistanceKm('4')).toBe('4 км');
+        expect(formatDistanceKm(null)).toBe('');
+    });
+
+    it('экранирует название вакансии для балуна метки', () => {
+        expect(escapeHtml('<img src=x onerror=alert(1)> "Кафе" & бар')).toBe(
+            '&lt;img src=x onerror=alert(1)&gt; &quot;Кафе&quot; &amp; бар'
+        );
     });
 });

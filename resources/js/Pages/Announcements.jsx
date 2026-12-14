@@ -16,6 +16,8 @@ import { CiLocationOn } from "react-icons/ci";
 import { IoSearch } from "react-icons/io5";
 import { MdIosShare } from "react-icons/md";
 import MobileFilterSheet from "@/Components/Mobile/MobileFilterSheet";
+import NearbyMapFilter from "@/Components/Map/NearbyMapFilter";
+import { formatDistanceKm } from "@/utils/yandexMaps";
 
 const { Option } = Select;
 
@@ -52,6 +54,10 @@ const EMPTY_FILTERS = {
     publicTime: '',
     updatedLast30Days: false,
     sort: 'newest',
+    // «Работа рядом»: точка и радиус (км).
+    lat: '',
+    lng: '',
+    radius: '',
 };
 
 const buildFilterPayload = (filters) => Object.entries(filters).reduce((payload, [key, value]) => {
@@ -114,7 +120,7 @@ const getMobileSelectPopupContainer = (triggerNode) => (
     triggerNode.closest('.jt-mobile-sheet__body') || triggerNode.parentElement || document.body
 );
 
-export default function Announcements({ auth, announcements, specializationCategories, specializationCategoriesData, cities }) {
+export default function Announcements({ auth, announcements, specializationCategories, specializationCategoriesData, cities, nearbyPoints = [], nearbyRadii }) {
     const { t, i18n } = useTranslation();
     const [announcementType, setAnnouncementType] = useState('all');
     const [searchCity, setSearchCity] = useState('');
@@ -339,8 +345,11 @@ export default function Announcements({ auth, announcements, specializationCateg
         const minSalary = params.get('minSalary');
         const specializationCategories = getArrayParam(params, 'specializationCategories');
         const specializations = getArrayParam(params, 'specializations');
+        const lat = params.get('lat') || '';
+        const lng = params.get('lng') || '';
+        const radius = params.get('radius') || '';
 
-        if (searchKeyword || isSalary || noExperience || isPermanent || isRemote || paymentType || publicTime || updatedLast30Days || sort !== EMPTY_FILTERS.sort || city || minSalary || specializationCategories.length || specializations.length) {
+        if (lat || searchKeyword || isSalary || noExperience || isPermanent || isRemote || paymentType || publicTime || updatedLast30Days || sort !== EMPTY_FILTERS.sort || city || minSalary || specializationCategories.length || specializations.length) {
             setData({
                 searchKeyword: searchKeyword || '',
                 specializationCategories: specializationCategories,
@@ -355,6 +364,9 @@ export default function Announcements({ auth, announcements, specializationCateg
                 publicTime: publicTime || '',
                 updatedLast30Days: isTruthyParam(updatedLast30Days),
                 sort: sort,
+                lat,
+                lng,
+                radius,
             });
             setCity(city || '');
             setMinSalary(minSalary || '');
@@ -382,6 +394,18 @@ export default function Announcements({ auth, announcements, specializationCateg
     const handleSearch = () => {
         submitFilters(data);
     };
+
+    const nearbyValue = data.lat !== '' && data.lng !== ''
+        ? { lat: Number(data.lat), lng: Number(data.lng), radius: Number(data.radius) || nearbyRadii?.default }
+        : null;
+
+    const applyNearby = (nearby) => {
+        const nextData = { ...data, ...nearby };
+        setData(nextData);
+        submitFilters(nextData);
+    };
+
+    const resetNearby = () => applyNearby({ lat: '', lng: '', radius: '' });
 
     const applyQuickFilter = (changes) => {
         const nextData = {
@@ -817,12 +841,23 @@ export default function Announcements({ auth, announcements, specializationCateg
                                 {t('is_remote', { ns: 'announcements' })}
                             </button>
                         </div>
+                        <NearbyMapFilter
+                            value={nearbyValue}
+                            points={nearbyPoints}
+                            radii={nearbyRadii}
+                            city={data.city}
+                            onApply={applyNearby}
+                            onReset={resetNearby}
+                        />
                         {announcements.data.map((anonce, index) => (
                             <Link href={`/announcement/${anonce.id}`} key={index} className={`block px-5 py-5 border rounded-lg hover:border-blue-500 transition-all duration-150 border-gray-200 md:mx-5 mx-3 mt-3`}>
                                 <div className='flex items-center'>
                                     <div className={`flex gap-x-1 ${anonce.city == 'Астана' ? ('text-blue-400'):('text-gray-400')} items-center`}>
                                         <CiLocationOn />
                                         <div className='text-[10pt] md:text-sm'>{anonce.city ?? t('is_remote', { ns: 'announcements' })}</div>
+                                        {anonce.distance != null && (
+                                            <div className='text-[10pt] md:text-sm text-blue-500'>· {formatDistanceKm(anonce.distance)}</div>
+                                        )}
                                     </div>
                                     {!(anonce.is_permanent || anonce.is_top || anonce.is_urgent) && (
                                         <div className='ml-auto md:text-sm text-[10pt] text-right text-gray-500'>

@@ -224,3 +224,36 @@ export const stripCityPrefix = (address, city) => {
 /** Адрес годится для карты: есть координаты и это не «охватная» формулировка. */
 export const isMappable = (location) =>
     hasCoordinates(location) && !isVagueAddress(location?.adress);
+
+/**
+ * Координаты для URL фильтра «Рядом»: три знака (~100 м). Точнее для поиска работы не нужно,
+ * а ссылка с точкой — часто местоположение человека.
+ */
+export const roundCoord = (value) => Math.round(Number(value) * 1000) / 1000;
+
+/** «350 м» / «1,2 км» — расстояние до вакансии в списке. Единицы одинаковы в ru и kz. */
+export const formatDistanceKm = (km) => {
+    const value = Number(km);
+
+    if (km === null || km === undefined || km === '' || Number.isNaN(value)) {
+        return '';
+    }
+
+    const meters = Math.max(10, Math.round((value * 1000) / 10) * 10);
+
+    // 0,998 км округляется до 1000 м — это уже «1 км».
+    if (meters < 1000) {
+        return `${meters} м`;
+    }
+
+    return `${value.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} км`;
+};
+
+/** Текст в HTML балуна метки: название вакансии приходит от работодателя. */
+export const escapeHtml = (text) => String(text ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+}[char]));

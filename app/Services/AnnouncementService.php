@@ -41,6 +41,21 @@ class AnnouncementService
         return $this->announcementRepository->getAllActiveAnnouncements($filters);
     }
 
+    /** Метки вакансий в радиусе для карты «Рядом»; пусто, если фильтр не задан. */
+    public function getNearbyPoints(array $filters): array
+    {
+        return $this->announcementRepository->getNearbyPoints($filters);
+    }
+
+    /** Доступные радиусы «Рядом» (км) и радиус по умолчанию. */
+    public function nearbyRadii(): array
+    {
+        return [
+            'radii' => AnnouncementRepository::NEARBY_RADII_KM,
+            'default' => AnnouncementRepository::NEARBY_DEFAULT_RADIUS_KM,
+        ];
+    }
+
     public function suggestAnnouncements(string $keyword, int $limit = 8): array
     {
         return $this->announcementRepository->suggestAnnouncements($keyword, $limit);

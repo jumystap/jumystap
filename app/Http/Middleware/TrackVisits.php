@@ -16,7 +16,10 @@ class TrackVisits
         $userId = Auth::check() ? Auth::id() : null;
         $agent = new Agent();
         $deviceType = $agent->isMobile() ? 'mobile' : 'desktop';
-        $url = $request->fullUrl();
+        // Точка фильтра «Рядом» — часто местоположение человека, в журнал посещений её не пишем.
+        $url = $request->hasAny(['lat', 'lng'])
+            ? $request->fullUrlWithoutQuery(['lat', 'lng'])
+            : $request->fullUrl();
         $ip = $request->ip();
 
         $response = $next($request);

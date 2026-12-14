@@ -44,11 +44,27 @@
 график «Удаленная работа» (город обычно пустой) или город «Дистанционное» — оба учитывает
 `Announcement::scopeRemote()` (константы `REMOTE_WORK_TIME`, `REMOTE_CITY`); фильтр — `?isRemote=1`.
 
+## «Работа рядом» (`/announcements?lat=&lng=&radius=`)
+Блок `Components/Map/NearbyMapFilter.jsx` над списком: точка по геолокации браузера или кликом по карте,
+радиус из `AnnouncementRepository::NEARBY_RADII_KM` (1/3/5/10/25 км, по умолчанию 5; неизвестный → 5).
+В URL координаты идут с тремя знаками (~100 м), а `TrackVisits` вырезает `lat`/`lng` из `visits.url` —
+это часто местоположение человека. Репозиторий: `whereExists` по `announcement_adresses` (грубая рамка +
+гаверсинус), `distance` — до ближайшего адреса вакансии, сортировка по нему (явный `sort=salary_high`
+главнее); `getNearbyPoints` отдаёт до 300 меток для карты с учётом остальных фильтров. Вакансии без
+координат в «рядом» не попадают: точка обязательна только с 2026-10-02, старым адресам координаты
+проставляет `app:announcement-addresses:geocode` (`AnnouncementAddressGeocoder`: берёт только точные
+объекты — дом, метро, POI — и только в городе вакансии; `--limit` = запросов к геокодеру, `--dry-run`).
+Она стоит в расписании на 04:00 с `--limit=100`; каждый адрес пробуется один раз (`geocode_attempted_at`),
+так что, когда старые адреса разобраны, команда геокодер не вызывает. Вакансию, вернувшуюся из архива
+без правок, подхватит следующей ночью.
+
 ## Тесты
 Unit: `tests/Unit/Services/AnnouncementServiceTest.php`, `tests/Unit/Repositories/AnnouncementRepositoryTest.php`.
 Feature (`tests/Feature/Controllers/`): `AnnouncementPagesTest`, `AnnouncementResponseTest`,
 `AnnouncementEducationTest`, `AnnouncementSectionLengthTest`, `AnnouncementRemoteFilterTest`,
-`AnnouncementAddressTest`, `ScheduledPublicationTest` (отложенная публикация).
+`AnnouncementAddressTest`, `ScheduledPublicationTest` (отложенная публикация),
+`AnnouncementNearbyFilterTest` (рядом); `tests/Feature/Console/GeocodeAnnouncementAddressesCommandTest`;
+JS: `tests/js/NearbyMapFilter.test.jsx`.
 
 ## TODO / уточнить
 - Точные условия/триггеры переходов между статусами (кто и когда ставит ARCHIVED помимо команды).

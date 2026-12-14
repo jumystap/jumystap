@@ -29,6 +29,9 @@ Schedule::command('app:fix-gender 3')->dailyAt('14:35');
 Schedule::command('app:announcements:republish')->dailyAt('07:00');
 // Отложенная публикация: модератор принял вакансию и назначил время (по умолчанию 9 утра).
 Schedule::command('app:announcements:publish-scheduled')->everyMinute()->withoutOverlapping(10);
+// Точки на карте для старых адресов (фильтр «Работа рядом»): по 100 запросов к геокодеру за ночь,
+// каждый адрес пробуется один раз. Когда разбирать нечего, команда геокодер не вызывает.
+Schedule::command('app:announcement-addresses:geocode --limit=100')->dailyAt('04:00');
 
 /*
 | Бот обнаружения ошибок (App\Services\Monitoring).

@@ -74,6 +74,10 @@ class AnnouncementController extends Controller
             'publicTime' => $request->input('publicTime'),
             'updatedLast30Days' => $request->input('updatedLast30Days'),
             'sort' => $request->input('sort'),
+            // «Рядом»: точка (геолокация или клик по карте) и радиус в км.
+            'lat' => $request->input('lat'),
+            'lng' => $request->input('lng'),
+            'radius' => $request->input('radius'),
         ];
 
         $announcements = $this->announcementService->getAllActiveAnnouncements($filters)->withQueryString();
@@ -123,6 +127,8 @@ class AnnouncementController extends Controller
                     ->pluck('city')
                     ->toArray())
                 ->pluck('title'),
+            'nearbyPoints' => $this->announcementService->getNearbyPoints($filters),
+            'nearbyRadii' => $this->announcementService->nearbyRadii(),
         ]);
     }
 

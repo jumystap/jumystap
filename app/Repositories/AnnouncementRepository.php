@@ -4,16 +4,31 @@ namespace App\Repositories;
 
 use App\Enums\AnnouncementStatus;
 use App\Models\Announcement;
+use App\Models\AnnouncementAdress;
 use App\Models\Specialization;
 use App\Models\Favorite;
 use App\Models\Response;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 class AnnouncementRepository
 {
+    /** Радиусы фильтра «Рядом», км. */
+    public const NEARBY_RADII_KM = [1, 3, 5, 10, 25];
+
+    public const NEARBY_DEFAULT_RADIUS_KM = 5;
+
+    /** Сколько меток максимум отдаём на карту. */
+    private const NEARBY_POINTS_LIMIT = 300;
+
+    /** Расстояние по сфере в км; привязки: широта точки, широта точки, долгота точки. */
+    private const HAVERSINE_KM = '6371 * 2 * ASIN(SQRT(POWER(SIN(RADIANS(latitude - ?) / 2), 2)'
+        .' + COS(RADIANS(?)) * COS(RADIANS(latitude)) * POWER(SIN(RADIANS(longitude - ?) / 2), 2)))';
+
     private const PAYMENT_TYPE_ALIASES = [
         'daily' => 'Ежедневная оплата',
         'weekly' => 'Еженедельная оплата',
@@ -45,6 +60,91 @@ class AnnouncementRepository
                 'published_at',
             ]);
 
+        $this->applyFilters($query, $filters ?? []);
+
+        $nearby = $this->nearbyFilter($filters ?? []);
+
+        if ($nearby) {
+            // Расстояние до ближайшего адреса вакансии — для сортировки и подписи «1,2 км».
+            $query->addSelect(['distance' => $this->nearestAddressDistance(...$nearby)]);
+        }
+
+        // «Рядом» сортирует по расстоянию; явный выбор «по зарплате» остаётся главнее.
+        if ($nearby && ($filters['sort'] ?? null) !== 'salary_high') {
+            $query->orderBy('distance')->orderByDesc('updated_at')->orderByDesc('id');
+        } else {
+            $this->applyAnnouncementSort($query, $filters['sort'] ?? null);
+        }
+
+        return $query->paginate(10);
+    }
+
+    /**
+     * Метки для карты «Рядом»: адреса в радиусе у вакансий, прошедших остальные фильтры.
+     * Адреса вакансий и так публичны на их страницах.
+     *
+     * @return array<int, array{id: int, title: string, adress: string, latitude: float, longitude: float}>
+     */
+    public function getNearbyPoints(array $filters, int $limit = self::NEARBY_POINTS_LIMIT): array
+    {
+        $nearby = $this->nearbyFilter($filters);
+
+        if (! $nearby) {
+            return [];
+        }
+
+        $announcements = Announcement::query()->recentActive()->select('announcements.id');
+        $this->applyFilters($announcements, $filters);
+
+        return AnnouncementAdress::query()
+            ->join('announcements', 'announcements.id', '=', 'announcement_adresses.announcement_id')
+            ->whereIn('announcement_adresses.announcement_id', $announcements)
+            ->where(fn ($query) => $this->whereWithinRadius($query, 'announcement_adresses', ...$nearby))
+            // При обрезке по лимиту на карте остаются ближайшие, а не случайные метки.
+            ->orderByRaw($this->haversineKm('announcement_adresses'), [$nearby[0], $nearby[0], $nearby[1]])
+            ->limit($limit)
+            ->get([
+                'announcements.id',
+                'announcements.title',
+                'announcement_adresses.adress',
+                'announcement_adresses.latitude',
+                'announcement_adresses.longitude',
+            ])
+            ->map(fn ($point) => [
+                'id' => $point->id,
+                'title' => $point->title,
+                'adress' => $point->adress,
+                'latitude' => (float) $point->latitude,
+                'longitude' => (float) $point->longitude,
+            ])
+            ->all();
+    }
+
+    /**
+     * Фильтр «Рядом»: точка и радиус из запроса или null, если их нет или они некорректны.
+     *
+     * @return array{0: float, 1: float, 2: int}|null
+     */
+    public function nearbyFilter(array $filters): ?array
+    {
+        $lat = $filters['lat'] ?? null;
+        $lng = $filters['lng'] ?? null;
+
+        if (! is_numeric($lat) || ! is_numeric($lng) || abs((float) $lat) > 90 || abs((float) $lng) > 180) {
+            return null;
+        }
+
+        $radius = (int) ($filters['radius'] ?? self::NEARBY_DEFAULT_RADIUS_KM);
+
+        if (! in_array($radius, self::NEARBY_RADII_KM, true)) {
+            $radius = self::NEARBY_DEFAULT_RADIUS_KM;
+        }
+
+        return [(float) $lat, (float) $lng, $radius];
+    }
+
+    private function applyFilters(Builder $query, array $filters): void
+    {
         if (!empty($filters['searchKeyword'])) {
             $keyword = $filters['searchKeyword'];
 
@@ -131,9 +231,51 @@ class AnnouncementRepository
             $query->where('updated_at', '>=', now()->subDays(30));
         }
 
-        $this->applyAnnouncementSort($query, $filters['sort'] ?? null);
+        $nearby = $this->nearbyFilter($filters);
 
-        return $query->paginate(10);
+        if ($nearby) {
+            // Хотя бы один адрес вакансии в радиусе; вакансии без точки на карте не попадают.
+            $query->whereExists(function ($exists) use ($nearby) {
+                $exists->selectRaw('1')
+                    ->from('announcement_adresses')
+                    ->whereColumn('announcement_adresses.announcement_id', 'announcements.id');
+                $this->whereWithinRadius($exists, 'announcement_adresses', ...$nearby);
+            });
+        }
+    }
+
+    /** Подзапрос: расстояние в км от точки до ближайшего адреса вакансии. */
+    private function nearestAddressDistance(float $lat, float $lng, int $radius): \Illuminate\Database\Query\Builder
+    {
+        $query = DB::table('announcement_adresses')
+            ->selectRaw('MIN('.$this->haversineKm('announcement_adresses').')', [$lat, $lat, $lng])
+            ->whereColumn('announcement_adresses.announcement_id', 'announcements.id');
+
+        $this->whereWithinRadius($query, 'announcement_adresses', $lat, $lng, $radius);
+
+        return $query;
+    }
+
+    /**
+     * Адреса не дальше $radius км. Сначала грубая рамка по широте/долготе — она отсекает
+     * почти всё без тригонометрии, — затем точное расстояние по формуле гаверсинусов.
+     */
+    private function whereWithinRadius($query, string $table, float $lat, float $lng, int $radius): void
+    {
+        $latDelta = $radius / 111.0;
+        $lngDelta = $radius / (111.0 * max(cos(deg2rad($lat)), 0.01));
+
+        $query->whereNotNull("{$table}.latitude")
+            ->whereNotNull("{$table}.longitude")
+            ->whereBetween("{$table}.latitude", [$lat - $latDelta, $lat + $latDelta])
+            ->whereBetween("{$table}.longitude", [$lng - $lngDelta, $lng + $lngDelta])
+            ->whereRaw($this->haversineKm($table).' <= ?', [$lat, $lat, $lng, $radius]);
+    }
+
+    /** Формула расстояния с колонками $table; привязки: широта, широта, долгота точки. */
+    private function haversineKm(string $table): string
+    {
+        return str_replace(['latitude', 'longitude'], ["{$table}.latitude", "{$table}.longitude"], self::HAVERSINE_KM);
     }
 
     public function getFeaturedActiveAnnouncement(string $paymentStatus, ?int $excludeId = null): ?Announcement

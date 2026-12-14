@@ -14,6 +14,7 @@ class AnnouncementAdress extends Model
         'adress',
         'latitude',
         'longitude',
+        'geocode_attempted_at',
     ];
 
     /**
@@ -24,5 +25,6 @@ class AnnouncementAdress extends Model
     protected $casts = [
         'latitude' => 'float',
         'longitude' => 'float',
+        'geocode_attempted_at' => 'datetime',
     ];
 }

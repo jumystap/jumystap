@@ -130,6 +130,32 @@ class SiteMonitor
         ));
     }
 
+    /**
+     * Ночная простановка точек (app:announcement-addresses:geocode) упёрлась в отказ геокодера.
+     * Ключ тот же, что у выбора адреса в форме вакансии, поэтому это и сигнал, что работодатели
+     * сейчас могут не суметь разместить вакансию.
+     */
+    public function geocoderUnavailable(): void
+    {
+        $this->incidentService->quietly(fn () => $this->incidentService->report(
+            'geocoder_unavailable',
+            IncidentSeverity::MEDIUM,
+            'Геокодер Яндекса не отвечает',
+            'Ночная простановка точек на карте остановилась: геокодер отказал (лимит запросов, ключ или сеть, '
+                .'подробности в laravel.log — «Yandex geocode failed»). Тот же ключ у выбора адреса в форме '
+                .'вакансии — проверьте, что работодатель может отметить адрес.',
+            ['section' => 'console: app:announcement-addresses:geocode'],
+            'geocoder_unavailable'
+        ));
+    }
+
+    public function geocoderAnswered(): void
+    {
+        $this->incidentService->quietly(
+            fn () => $this->incidentService->resolveIfOpen('geocoder_unavailable', 'геокодер снова отвечает')
+        );
+    }
+
     private function detectFailedLogin(Request $request, ?string $phone): void
     {
         $config = config('monitoring.failed_logins');

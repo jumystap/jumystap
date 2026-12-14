@@ -69,6 +69,7 @@
 | `daily_limit_reached` | medium | упор в суточный лимит откликов (`/connect`) или обращений (`/ad/connect`) |
 | `slow_responses` | medium | 10 ответов маршрута дольше 3 с за 15 мин (`MonitorSlowRequests`) |
 | `section_unavailable` | high / medium (медленно) | раздел из `monitoring.sections` не открылся 2 проверки подряд; закрывается сам |
+| `geocoder_unavailable` | medium | ночная `app:announcement-addresses:geocode` получила отказ геокодера Яндекса (тот же ключ у выбора адреса в форме вакансии); закрывается сам при следующем удачном запуске |
 | `client_error` | medium | одна ошибка JS 5 раз за 30 мин и минимум с 2 IP; 502–504 при открытии страницы |
 | `admin_failed_logins` | high | 5 неудачных входов в админку с IP за 15 мин |
 | `admin_mass_actions` | high | 20 удалений/отклонений/массовых действий админа за 10 мин |

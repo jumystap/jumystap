@@ -85,6 +85,7 @@ php artisan app:fix-gender {arg}                       # Gender API; the argumen
 php artisan app:announcements:archive-old              # archive vacancies not updated for 3 months (except top/urgent/permanent)
 php artisan app:announcements:republish                # bump the oldest promoted vacancies
 php artisan app:announcement-visits:backfill {--chunk=2000}
+php artisan app:announcement-addresses:geocode {--limit=100} {--dry-run}  # map points for old addresses; nightly at 04:00, each address tried once
 php artisan app:users:free-deleted-contacts {--dry-run}
 ```
 
