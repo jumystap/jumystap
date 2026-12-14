@@ -42,6 +42,11 @@
                             onclick="document.getElementById('publish_at').value = @js($nextMorning->format('Y-m-d\TH:i'))">
                         {{ $nextMorning->format('d.m') }} {{ __('в') }} {{ $nextMorning->format('H:i') }}
                     </button>
+                    {{-- В Chrome у datetime-local нет своей кнопки очистки. --}}
+                    <button type="button" class="btn btn-outline-secondary" id="publish_at_clear"
+                            onclick="document.getElementById('publish_at').value = ''">
+                        {{ __('Очистить') }}
+                    </button>
                 </div>
                 @error('publish_at')
                 <span class="invalid-feedback">{{ $message }}</span>

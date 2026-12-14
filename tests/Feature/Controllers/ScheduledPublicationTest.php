@@ -104,7 +104,8 @@ test('the admin form shows the schedule and the next-morning shortcut', function
     $this->actingAs($admin)->get(route('admin.announcements.edit', $vacancy))
         ->assertOk()
         ->assertSee('name="publish_at"', false)
-        ->assertSee(now()->addDay()->format('Y-m-d').'T09:00');
+        ->assertSee(now()->addDay()->format('Y-m-d').'T09:00')
+        ->assertSee('id="publish_at_clear"', false);
 
     $this->actingAs($admin)->get(route('admin.announcements.index'))
         ->assertOk()
