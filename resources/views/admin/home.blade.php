@@ -101,7 +101,7 @@
                                     </a>
                                 </div>
                                 <div class="col-md-6">
-                                    <a href="{{ route('admin.announcements.index', ['search' => ['start_date' => $search['start_date'], 'end_date' => $search['end_date']]]) }}">
+                                    <a href="{{ route('admin.announcements.index', ['search' => ['recent_active_announcements' => 'on', 'start_date' => $search['start_date'], 'end_date' => $search['end_date']]]) }}">
                                         <div class="small-box">
                                             <div class="inner">
                                                 <small>Количество активных вакансий за  посл. 6 мес.</small>
@@ -198,7 +198,8 @@
 
                         </div>
                         <div class="col-md-6">
-                            <p class="text-center text-bold">Количество вакансий по городам</p>
+                            <p class="text-center text-bold mb-0">Количество актуальных вакансий по городам</p>
+                            <p class="text-center text-muted"><small>Активные, обновлённые за последние 6 мес.</small></p>
                             <table class="table table-bordered">
                                 <thead>
                                 <tr>
@@ -222,7 +223,8 @@
                     </div>
                     <div class="row">
                         <div class="col-md-12">
-                            <p class="text-center text-bold"></p>
+                            <p class="text-center text-bold mb-0">Актуальные вакансии по категориям</p>
+                            <p class="text-center text-muted"><small>Активные, обновлённые за последние 6 мес.</small></p>
                             <table class="table table-bordered">
                                 <thead>
                                 <tr>

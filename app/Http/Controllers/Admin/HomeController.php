@@ -6,6 +6,7 @@ use App\Enums\Roles;
 use App\Helpers\TextHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
+use App\Models\City;
 use App\Models\Response;
 use App\Models\User;
 use Carbon\Carbon;
@@ -34,66 +35,53 @@ class HomeController extends Controller
         // Универсальный callback для фильтрации по дате
         $filterByDate = function ($query) use ($startDate, $endDate) {
             if ($startDate) {
-                $query->where('created_at', '>=', $startDate);
+                $query->where($query->qualifyColumn('created_at'), '>=', $startDate);
             }
             if ($endDate) {
-                $query->where('created_at', '<=', $endDate);
+                $query->where($query->qualifyColumn('created_at'), '<=', $endDate);
             }
         };
 
-        $announcementsBySpecializations = Announcement::select('specialization_categories.id as category_id', 'specialization_categories.name_ru', DB::raw('count(announcements.id) as total'))
-            ->join('specializations', 'announcements.specialization_id', '=', 'specializations.id')
-            ->join('specialization_categories', 'specializations.category_id', '=', 'specialization_categories.id')
-            ->where('specialization_categories.id', '<', 18)
-            ->groupBy('specialization_categories.id', 'specialization_categories.name_ru')
-            ->orderBy('total', 'DESC')
-            ->get();
+        // Таблицы считают только актуальные вакансии — те же, что видит сайт (recentActive),
+        // созданные в выбранном периоде.
+        $actualAnnouncements = fn () => Announcement::query()->recentActive()->tap($filterByDate);
 
-        $announcementsByCities = Announcement::select('city', DB::raw('count(*) as total'))
-            ->active()
-            ->whereIn('city', ["Астана", "Алматы", "Шымкент", "Актау", "Атырау", "Жезказган", "Караганда", "Косшы",
-                               "Костанай", "Кызылорда", "Павлодар", "Петропавловск", "Рудный", "Семей", "Талдыкорган",
-                               "Тараз", "Темиртау", "Туркестан", "Уральск", "Усть-Каменогорск", "Щучинск", "Экибастуз"])
+        $announcementsByCities = $actualAnnouncements()
+            ->select('city', DB::raw('count(*) as total'))
+            ->whereIn('city', City::query()->pluck('title'))
             ->groupBy('city')
             ->orderBy('total', 'DESC')
             ->get();
 
-        $costAverages = DB::table('announcements as a')
-            ->join('specializations as s', 'a.specialization_id', '=', 's.id')
-            ->join('specialization_categories as sc', 's.category_id', '=', 'sc.id')
+        // Точная зарплата хранится в cost, диапазон — в cost_min/cost_max.
+        $combinedData = $actualAnnouncements()
+            ->join('specializations', 'announcements.specialization_id', '=', 'specializations.id')
+            ->join('specialization_categories', 'specializations.category_id', '=', 'specialization_categories.id')
             ->select(
-                'sc.id as category_id',
-                'sc.name_ru as category_name',
+                'specialization_categories.name_ru',
+                DB::raw('count(announcements.id) as total'),
                 DB::raw("
             AVG(
                 CASE
-                    WHEN a.cost_min IS NOT NULL AND a.cost_max IS NOT NULL THEN (a.cost_min + a.cost_max) / 2
-                    WHEN a.cost_min IS NOT NULL THEN a.cost_min
-                    WHEN a.cost_max IS NOT NULL THEN a.cost_max
+                    WHEN announcements.salary_type NOT IN ('diapason', 'exact') THEN NULL
+                    WHEN announcements.salary_type = 'exact' AND announcements.cost IS NOT NULL THEN announcements.cost
+                    WHEN announcements.cost_min IS NOT NULL AND announcements.cost_max IS NOT NULL THEN (announcements.cost_min + announcements.cost_max) / 2
+                    WHEN announcements.cost_min IS NOT NULL THEN announcements.cost_min
+                    WHEN announcements.cost_max IS NOT NULL THEN announcements.cost_max
                 END
             ) as average_salary
         ")
             )
-            ->whereIn('a.salary_type', ['diapason', 'exact'])
-            ->where('a.status', 1)
-            ->where('sc.id', '<', 18)
-            ->groupBy('sc.id', 'sc.name_ru')
-            ->get();
-
-        // Преобразуем вторую коллекцию (с зарплатами) в ассоциативную по category_id
-        $costMap = $costAverages->keyBy('category_id');
-
-        // Объединим данные из обеих коллекций
-        $combinedData = $announcementsBySpecializations->map(function ($item) use ($costMap) {
-            $categoryId    = $item->category_id;
-            $averageSalary = $costMap[$categoryId]->average_salary ?? null;
-
-            return [
+            ->groupBy('specialization_categories.id', 'specialization_categories.name_ru')
+            ->orderBy('total', 'DESC')
+            ->get()
+            ->map(fn ($item) => [
                 'name'           => $item->name_ru,
                 'total'          => $item->total,
-                'average_salary' => TextHelper::numberFormat(round($averageSalary)),
-            ];
-        });
+                'average_salary' => $item->average_salary !== null
+                    ? TextHelper::numberFormat(round($item->average_salary))
+                    : '—',
+            ]);
 
         $data = [
             'usersCount'            => User::whereNotIn('role_id', $excludedRoles)->tap($filterByDate)->count(),
