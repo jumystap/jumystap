@@ -213,7 +213,7 @@
                                 @foreach($data['announcementsByCities'] as $item)
                                     <tr>
                                         <td>{{ $i++ }}</td>
-                                        <td>{{ $item->city }}</td>
+                                        <td>{{ $item->city_name }}</td>
                                         <td>{{ $item->total }}</td>
                                     </tr>
                                 @endforeach
