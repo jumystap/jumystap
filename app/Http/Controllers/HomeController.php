@@ -9,6 +9,7 @@ use App\Models\Resume;
 use App\Models\SpecializationCategory;
 use App\Models\User;
 use App\Models\Visit;
+use App\Services\BannerService;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 class HomeController extends Controller
 {
-    public function index(): mixed
+    public function index(BannerService $bannerService): mixed
     {
         $searchKeyword = request()->input('searchKeyword');
         $orderAnnouncementsByUpdate = fn ($query) => $query
@@ -177,6 +178,8 @@ class HomeController extends Controller
             "digital_professions" => $digital_professions,
             "visits" => $visits,
             "specializations" => $specializations,
+            // Баннеры из админки; пусто — страница показывает прежние свёрстанные.
+            "banners" => $bannerService->forPage('home'),
         ]);
     }
 

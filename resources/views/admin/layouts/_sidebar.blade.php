@@ -86,12 +86,24 @@
                             <p>Коды</p>
                         </a>
                     </li>
+{{--                    <li class="nav-item">--}}
+{{--                        <a href="{{ route('admin.application-courses.index') }}" class="nav-link {{ request()->routeIs('admin.application-courses.*') ? 'active' : '' }}">--}}
+{{--                            <i class="nav-icon fas fa-graduation-cap"></i>--}}
+{{--                            <p>Курсы в заявке</p>--}}
+{{--                        </a>--}}
+{{--                    </li>--}}
                     <li class="nav-item">
-                        <a href="{{ route('admin.application-courses.index') }}" class="nav-link {{ request()->routeIs('admin.application-courses.*') ? 'active' : '' }}">
-                            <i class="nav-icon fas fa-graduation-cap"></i>
-                            <p>Курсы в заявке</p>
+                        <a href="{{ route('admin.banners.index') }}" class="nav-link {{ request()->routeIs('admin.banners.*') ? 'active' : '' }}">
+                            <i class="nav-icon fas fa-image"></i>
+                            <p>Баннеры</p>
                         </a>
                     </li>
+{{--                    <li class="nav-item">--}}
+{{--                        <a href="{{ route('admin.footer-links.index') }}" class="nav-link {{ request()->routeIs('admin.footer-links.*') ? 'active' : '' }}">--}}
+{{--                            <i class="nav-icon fas fa-link"></i>--}}
+{{--                            <p>Ссылки в футере</p>--}}
+{{--                        </a>--}}
+{{--                    </li>--}}
                     <li class="nav-item">
                         <a href="{{ route('admin.faqs.index') }}" class="nav-link {{ request()->routeIs('admin.faqs.*') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-question-circle"></i>
@@ -110,12 +122,12 @@
                             <p>Журнал действий</p>
                         </a>
                     </li>
-                    <li class="nav-item">
-                        <a href="{{ route('admin.settings.index') }}" class="nav-link {{ request()->routeIs('admin.settings.*') ? 'active' : '' }}">
-                            <i class="nav-icon fas fa-cog"></i>
-                            <p>Настройки</p>
-                        </a>
-                    </li>
+{{--                    <li class="nav-item">--}}
+{{--                        <a href="{{ route('admin.settings.index') }}" class="nav-link {{ request()->routeIs('admin.settings.*') ? 'active' : '' }}">--}}
+{{--                            <i class="nav-icon fas fa-cog"></i>--}}
+{{--                            <p>Настройки</p>--}}
+{{--                        </a>--}}
+{{--                    </li>--}}
                 @endif
                 <li class="nav-item">
                     <a href="{{ route('home') }}" class="nav-link" target="_blank">

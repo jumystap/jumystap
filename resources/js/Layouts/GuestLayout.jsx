@@ -16,10 +16,24 @@ import {IoSchoolOutline} from "react-icons/io5";
 import {Button, Dropdown, Space} from "antd";
 import {HiOutlineDotsCircleHorizontal} from "react-icons/hi";
 
-import {FaInstagram, FaYoutube, FaTelegram, FaWhatsapp, FaCheckCircle} from "react-icons/fa";
+import {FaInstagram, FaYoutube, FaTelegram, FaWhatsapp, FaCheckCircle, FaTiktok, FaFacebook, FaVk, FaGlobe, FaPhoneAlt, FaEnvelope} from "react-icons/fa";
 import MobileHeader from "@/Components/Welcome/MobileHeader";
 import MobileBottomNav from "@/Components/Welcome/MobileBottomNav";
 import SurveyModal from "@/Components/SurveyModal";
+
+/** Иконки строк футера (FooterLinkIcon). */
+const FOOTER_ICONS = {
+    telegram: FaTelegram,
+    whatsapp: FaWhatsapp,
+    instagram: FaInstagram,
+    youtube: FaYoutube,
+    tiktok: FaTiktok,
+    facebook: FaFacebook,
+    vk: FaVk,
+    website: FaGlobe,
+    phone: FaPhoneAlt,
+    email: FaEnvelope,
+};
 
 export default function Guest({
     children,
@@ -28,7 +42,7 @@ export default function Guest({
     mobileContentClassName = "",
 }) {
     const {t, i18n} = useTranslation();
-    const {auth, url} = usePage().props;
+    const {auth, url, footerLinks = []} = usePage().props;
     // Roles: EMPLOYER = 1, COMPANY = 3
     const isEmployer = [1, 3].includes(Number(auth?.user?.role_id));
     const [showDropdown, setShowDropdown] = useState(false);
@@ -342,27 +356,22 @@ export default function Guest({
                             <FaCheckCircle className="text-base"/> {t("found_job_cta", {ns: "index"})}
                         </button>
                         <div className="jt-desktop-sidebar__footer space-y-2 text-sm text-gray-500">
-                            <a href="https://t.me/jumystapjobs/" target="_blank" rel="noopener noreferrer"
-                               className="flex justify-start">
-                                <FaTelegram className="text-xl"/> <span
-                                className="ml-1">{t("telegram_vacancy", { ns: "index" })}</span>
-                            </a>
-                            <a href="https://api.whatsapp.com/send?phone=+77072213131&text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5%20%D0%BF%D0%B8%D1%88%D1%83%20%D1%81%20%D1%81%D0%B0%D0%B9%D1%82%D0%B0%20JUMYSTAP" target="_blank" rel="noopener noreferrer"
-                               className="flex justify-start">
-                                <FaWhatsapp className="text-xl"/> <span
-                                className="ml-1">{t("technical_support", { ns: "index" })}</span>
-                            </a>
-                            <a href="https://www.instagram.com/joltap.kz/" target="_blank" rel="noopener noreferrer"
-                               className="flex justify-start">
-                                <FaInstagram className="text-xl"/> <span className="ml-1">Instagram JOLTAP</span>
-                            </a>
-                            {/*<a href="https://www.instagram.com/skillstap.kz/" target="_blank" rel="noopener noreferrer" className="flex justify-start">*/}
-                            {/*    <FaInstagram className="text-xl" /> <span className="ml-1">Instagram SkillsTap</span>*/}
-                            {/*</a>*/}
-                            <a href="https://www.youtube.com/@JOLTAP" target="_blank" rel="noopener noreferrer"
-                               className="flex justify-start">
-                                <FaYoutube className="text-xl"/> <span className="ml-1">Youtube канал</span>
-                            </a>
+                            {/* Строки футера — из админки («Ссылки в футере»). */}
+                            {footerLinks.map((link) => {
+                                const Icon = FOOTER_ICONS[link.icon] ?? FaGlobe;
+
+                                return (
+                                    <a
+                                        key={link.id}
+                                        href={link.url}
+                                        target={link.external ? "_blank" : undefined}
+                                        rel={link.external ? "noopener noreferrer" : undefined}
+                                        className="flex justify-start"
+                                    >
+                                        <Icon className="text-xl"/> <span className="ml-1">{link.title?.[i18n.language === "kz" ? "kz" : "ru"] ?? link.title?.ru}</span>
+                                    </a>
+                                );
+                            })}
                         </div>
                     </aside>
                     <main className="jt-desktop-main col-span-7">{children}</main>

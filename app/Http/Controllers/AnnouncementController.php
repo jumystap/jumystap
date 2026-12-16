@@ -20,6 +20,7 @@ use App\Models\SpecializationCategory;
 use App\Models\TelegramAdmin;
 use App\Models\User;
 use App\Services\AnnouncementService;
+use App\Services\BannerService;
 use App\Services\Monitoring\ActivityMonitor;
 use DefStudio\Telegraph\Facades\Telegraph;
 use DefStudio\Telegraph\Keyboard\Button;
@@ -58,7 +59,7 @@ class AnnouncementController extends Controller
         return response()->json($this->announcementService->suggestAnnouncements($keyword));
     }
 
-    public function index(Request $request): mixed
+    public function index(Request $request, BannerService $bannerService): mixed
     {
         $filters = [
             'searchKeyword' => $request->input('searchKeyword'),
@@ -129,6 +130,7 @@ class AnnouncementController extends Controller
                 ->pluck('title'),
             'nearbyPoints' => $this->announcementService->getNearbyPoints($filters),
             'nearbyRadii' => $this->announcementService->nearbyRadii(),
+            'banners' => $bannerService->forPage('announcements'),
         ]);
     }
 

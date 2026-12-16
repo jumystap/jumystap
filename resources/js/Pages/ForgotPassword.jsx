@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { notification, Input } from "antd";
 import InputMask from 'react-input-mask';
 import AuthSupportCard from "@/Components/AuthSupportCard";
+import { supportWhatsappLink, useContacts } from "@/utils/support";
 import MobileSurface from "@/Components/Mobile/MobileSurface";
 
 export default function ForgotPassword() {
@@ -18,9 +19,11 @@ export default function ForgotPassword() {
     const [step, setStep] = useState(1);
     const phone = data.phone;
 
-    const codeNotReceivedWhatsappUrl = `https://api.whatsapp.com/send?phone=77072213131&text=${encodeURIComponent(
+    const contacts = useContacts();
+    const codeNotReceivedWhatsappUrl = supportWhatsappLink(
+        contacts,
         `Здравствуйте, пишу с сайта JUMYSTAP. Мне не приходит код.${data.phone ? ` Мой номер телефона: +${data.phone}` : ''}`
-    )}`;
+    );
 
     const normalizePhone = (value) => value.replace(/[^\d]/g, '');
 

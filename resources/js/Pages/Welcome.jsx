@@ -17,6 +17,8 @@ import InfoModal from "@/Components/InfoModal";
 import {IoSearch} from "react-icons/io5";
 import {CiLocationOn} from "react-icons/ci";
 import MobileWelcomeHome from "@/Components/Welcome/MobileWelcomeHome";
+import { useContacts } from "@/utils/support";
+import BannerCarousel, { canShowBanner } from "@/Components/Banners/BannerCarousel";
 
 export default function Welcome({
   specializations,
@@ -29,6 +31,7 @@ export default function Welcome({
   urgent_announcements,
   work_professions,
   digital_professions,
+  banners = [],
 }) {
   const { t, i18n } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -36,8 +39,8 @@ export default function Welcome({
   const [isScamOpen, setIsScamOpen] = useState(false);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const { searchKeyword: querySearchKeyword, maintenanceBanner } = usePage().props;
-  const supportWhatsAppHref =
-      "https://wa.me/77072213131?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5%2C%20%D0%BF%D0%B8%D1%88%D1%83%20%D1%81%20%D1%81%D0%B0%D0%B9%D1%82%D0%B0%20JUMYSTAP";
+  const contacts = useContacts();
+  const supportWhatsAppHref = contacts.whatsappHref;
 
     const { data, setData, get } = useForm({
         searchKeyword: querySearchKeyword || '',
@@ -231,6 +234,14 @@ export default function Welcome({
       mobileFeaturedAnnouncements.push(announcement);
   });
 
+  // Встроенные действия баннеров из админки — те же окна, что у свёрстанных баннеров.
+  const handleBannerAction = (action) => {
+    if (action === "application") setIsOpen(true);
+    if (action === "found_job") setIsSurveyOpen(true);
+    if (action === "scam") setIsScamOpen(true);
+  };
+  const hasDesktopBanners = banners.some((banner) => canShowBanner(banner, "desktop", i18n.language));
+
   return (
     <>
       <FeedbackModal
@@ -267,6 +278,8 @@ export default function Welcome({
             i18n={i18n}
             maintenanceBanner={maintenanceBanner}
             onLanguageToggle={() => changeLanguage(i18n.language === "ru" ? "kz" : "ru")}
+            banners={banners}
+            onBannerAction={handleBannerAction}
             onOpenFeedback={() => setIsOpen(true)}
             onOpenScam={() => setIsScamOpen(true)}
             onPromoCtaClick={() => setIsOpen(true)}
@@ -296,8 +309,8 @@ export default function Welcome({
                         </p>
                         <p className="mt-3 text-sm md:text-base text-blue-100">
                             {t("maintenance_text2", { ns: "index" })}{" "}
-                            <a href="tel:+77072213131" className="font-bold text-red-400 whitespace-nowrap">
-                                {t("maintenance_phone", { ns: "index" })}
+                            <a href={contacts.phoneHref} className="font-bold text-red-400 whitespace-nowrap">
+                                {contacts.phone}
                             </a>
                         </p>
                     </div>
@@ -307,6 +320,15 @@ export default function Welcome({
                 </div>
             </div>
             )}
+            {hasDesktopBanners ? (
+              <BannerCarousel
+                banners={banners}
+                variant="desktop"
+                language={i18n.language}
+                onAction={handleBannerAction}
+                className="md:mx-5 mx-3 mt-2 mb-4"
+              />
+            ) : (
             <Carousel>
                 <div className="z-10 md:mx-5 mx-3 p-5 mt-2 rounded-lg md:px-10 md:py-7">
                     <div className="flex">
@@ -413,7 +435,7 @@ export default function Welcome({
                                 {t("beware_of_scammers", { ns: "index" })}
                             </p>
                             <p className="text-lg md:mt-1">
-                                {t("scam_report", { ns: "index" })}
+                                {t("scam_report", { ns: "index", phone: contacts.phone })}
                             </p>
                         </div>
 
@@ -487,9 +509,10 @@ export default function Welcome({
                 {/*    </div>*/}
                 {/*</div>*/}
             </Carousel>
+            )}
             <div className="flex md:mx-5 ml-3 md:max-w-[800px] max-w-[95%] pb-2 gap-x-5 overflow-x-auto">
                 <a
-                    href={`https://t.me/jumystapjobs`}
+                    href={contacts.telegramUrl}
                     target={`_blank`}
                     className="border border-gray-200 rounded-lg"
                 >

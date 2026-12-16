@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\Setting;
+use App\Services\FooterLinkService;
+use App\Services\SiteContactsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
@@ -42,6 +44,10 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
             ],
             'maintenanceBanner' => fn () => Setting::getBool('maintenance_banner', (bool) config('app.maintenance_banner')),
+            // Телефон, почта и соцсети из «Настроек» админки — футер, карточки поддержки, баннеры.
+            'contacts' => fn () => app(SiteContactsService::class)->forFrontend(),
+            // Строки футера из админки («Ссылки в футере»).
+            'footerLinks' => fn () => app(FooterLinkService::class)->forFrontend(),
         ];
     }
 }

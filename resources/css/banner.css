@@ -1,0 +1,100 @@
+/*
+ * Баннер из конструктора админки. Одна вёрстка и для сайта (Components/Banners/ConstructedBanner.jsx),
+ * и для живого предпросмотра в админке (admin/banners/_form.blade.php подключает этот файл как есть).
+ * Размеры — в cqw (доли ширины самого баннера): он выглядит одинаково на любом экране, как картинка.
+ * Пропорции: телефон 16:9, компьютер 3:1 — те же ASPECT в BannerCarousel.jsx и размеры в подсказке админки.
+ * Цвета — CSS-переменные из темы (App\Enums\BannerTheme). px перед cqw — для старых браузеров.
+ */
+.jt-banner {
+    container-type: inline-size;
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: linear-gradient(120deg, var(--jt-banner-bg-from), var(--jt-banner-bg-to));
+    font-family: "Inter", sans-serif;
+    text-align: left;
+}
+
+.jt-banner--mobile { aspect-ratio: 16 / 9; }
+.jt-banner--desktop { aspect-ratio: 3 / 1; }
+
+.jt-banner__text {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 12cqw;
+    width: 47%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2.2cqw;
+}
+
+.jt-banner__headline,
+.jt-banner__desc {
+    margin: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.jt-banner__headline {
+    color: var(--jt-banner-title);
+    font-weight: 800;
+    font-size: 20px;
+    font-size: 5.4cqw;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    -webkit-line-clamp: 3;
+}
+
+.jt-banner__accent { color: var(--jt-banner-accent); }
+
+.jt-banner__desc {
+    color: var(--jt-banner-text);
+    font-size: 12px;
+    font-size: 3.3cqw;
+    line-height: 1.3;
+    -webkit-line-clamp: 3;
+}
+
+.jt-banner__button {
+    align-self: flex-start;
+    margin-top: 0.8cqw;
+    padding: 2cqw 3.6cqw;
+    border-radius: 999px;
+    background: var(--jt-banner-button-bg);
+    color: var(--jt-banner-button-text);
+    font-weight: 600;
+    font-size: 12px;
+    font-size: 3.1cqw;
+    line-height: 1.2;
+    white-space: nowrap;
+    box-shadow: 0 1.2cqw 2.6cqw rgba(15, 23, 42, 0.18);
+}
+
+.jt-banner__art {
+    position: absolute;
+    top: 6cqw;
+    bottom: 6cqw;
+    right: 12cqw;
+    width: 28%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.jt-banner__art img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+/* Компьютер, 3:1. Колонка с баннером узкая (~600px), поэтому мельче мобильного лишь в ~1,6 раза. */
+.jt-banner--desktop .jt-banner__text { left: 9cqw; width: 56%; gap: 1.4cqw; }
+.jt-banner--desktop .jt-banner__headline { font-size: 4cqw; -webkit-line-clamp: 2; }
+.jt-banner--desktop .jt-banner__desc { font-size: 2cqw; -webkit-line-clamp: 2; }
+.jt-banner--desktop .jt-banner__button { margin-top: 0.4cqw; padding: 1.1cqw 2.4cqw; font-size: 1.9cqw; box-shadow: 0 0.6cqw 1.4cqw rgba(15, 23, 42, 0.18); }
+.jt-banner--desktop .jt-banner__art { top: 3cqw; bottom: 3cqw; right: 10cqw; width: 26%; }

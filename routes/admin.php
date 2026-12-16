@@ -3,8 +3,10 @@
 use App\Http\Controllers\Admin\AdController;
 use App\Http\Controllers\Admin\ApplicationCourseController;
 use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\FaqController;
 use App\Http\Controllers\Admin\FeedbackApplicationController;
+use App\Http\Controllers\Admin\FooterLinkController;
 use App\Http\Controllers\Admin\IncidentController;
 use App\Http\Controllers\Admin\PlacementSurveyController;
 use App\Http\Controllers\Admin\ResumeController;
@@ -50,6 +52,7 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, Audi
     Route::group(['prefix' => '/settings', 'as' => 'settings.'], function () {
         Route::get('/', [SettingController::class, 'index'])->name('index');
         Route::put('/update', [SettingController::class, 'update'])->name('update');
+        Route::put('/contacts', [SettingController::class, 'updateContacts'])->name('contacts.update');
     });
     Route::get('users/search', [UserController::class, 'search'])->name('users.search');
     Route::get('users/info/{user}', [UserController::class, 'info'])->name('users.info');
@@ -57,6 +60,8 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, Audi
     Route::get('/index', [HomeController::class, 'index'])->name('index');
     Route::resource('users', UserController::class);
     Route::resource('faqs', FaqController::class)->except(['show']);
+    Route::resource('banners', BannerController::class)->except(['show']);
+    Route::resource('footer-links', FooterLinkController::class)->except(['show']);
     Route::post('application-courses/cache/clear', [ApplicationCourseController::class, 'clearCache'])
         ->name('application-courses.cache.clear');
     Route::post('application-courses/{application_course}/toggle', [ApplicationCourseController::class, 'toggle'])

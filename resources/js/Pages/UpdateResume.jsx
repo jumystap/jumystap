@@ -8,6 +8,7 @@ import { format } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { useTranslation } from 'react-i18next';
+import { useContacts } from '@/utils/support';
 import PhoneInput from 'react-phone-input-2';
 
 const { Option } = Select;
@@ -23,6 +24,7 @@ const toSelectValue = (value) => (value === null || value === undefined ? '' : (
 
 const UpdateResume = ({ user, resume, languages, drivingLicenses, employmentTypes, workSchedules, educationLevels }) => {
     const { t } = useTranslation('resume');
+    const contacts = useContacts();
     const [showOtherCityInput, setShowOtherCityInput] = useState(resume.city === 'Другое' || resume.city === 'Дистанционное');
     const [editMode, setEditMode] = useState(resume.organizations.map(() => false));
     const gender = user.gender === 'м' ? t('male', { ns: 'resume' }) : t('female', { ns: 'resume' });
@@ -710,8 +712,8 @@ const UpdateResume = ({ user, resume, languages, drivingLicenses, employmentType
                         <div className="text-lg">{t('troubles_with_creation')}</div>
                         <div className="text-sm font-light text-gray-500">{t('contact_for_help')}</div>
                         <div className="mt-10 text-sm">
-                            <a href="tel:+77072213131" className="hover:underline">+7 707 221 31 31</a>
-                            <div className="ml-auto">janamumkindik@gmail.com</div>
+                            <a href={contacts.phoneHref} className="hover:underline">{contacts.phone}</a>
+                            <div className="ml-auto">{contacts.email}</div>
                         </div>
                     </div>
                 </div>

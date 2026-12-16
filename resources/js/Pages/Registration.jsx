@@ -8,6 +8,7 @@ import { LoadingOutlined } from '@ant-design/icons';
 import { FaRegCheckCircle } from "react-icons/fa";
 import InputMask from 'react-input-mask';
 import AuthSupportCard from "@/Components/AuthSupportCard";
+import { supportWhatsappLink, useContacts } from "@/utils/support";
 import MobileSurface from "@/Components/Mobile/MobileSurface";
 
 export default function Registration({ errors, professions, redirect }) {
@@ -38,9 +39,11 @@ export default function Registration({ errors, professions, redirect }) {
     });
     const phones = data.phone;
 
-    const codeNotReceivedWhatsappUrl = `https://api.whatsapp.com/send?phone=77072213131&text=${encodeURIComponent(
+    const contacts = useContacts();
+    const codeNotReceivedWhatsappUrl = supportWhatsappLink(
+        contacts,
         `Здравствуйте, пишу с сайта JUMYSTAP. Мне не приходит код.${data.phone ? ` Мой номер телефона: +${data.phone}` : ''}`
-    )}`;
+    );
 
     const handleRoleSubmit = (role) => {
         setData('role', role);

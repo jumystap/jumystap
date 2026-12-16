@@ -10,6 +10,9 @@ import { Switch, Select, AutoComplete } from 'antd'; // Import Select from Ant D
 import InfoModal from '@/Components/InfoModal';
 import FeedbackModal from '@/Components/FeedbackModal.jsx';
 import SurveyModal from '@/Components/SurveyModal.jsx';
+import ScamModal from '@/Components/ScamModal';
+import BannerCarousel, { canShowBanner } from '@/Components/Banners/BannerCarousel';
+import { useContacts } from '@/utils/support';
 import Carousel from '@/Components/Carousel';
 import { CgArrowsExchangeAltV } from "react-icons/cg";
 import { CiLocationOn } from "react-icons/ci";
@@ -120,7 +123,7 @@ const getMobileSelectPopupContainer = (triggerNode) => (
     triggerNode.closest('.jt-mobile-sheet__body') || triggerNode.parentElement || document.body
 );
 
-export default function Announcements({ auth, announcements, specializationCategories, specializationCategoriesData, cities, nearbyPoints = [], nearbyRadii }) {
+export default function Announcements({ auth, announcements, specializationCategories, specializationCategoriesData, cities, nearbyPoints = [], nearbyRadii, banners = [] }) {
     const { t, i18n } = useTranslation();
     const [announcementType, setAnnouncementType] = useState('all');
     const [searchCity, setSearchCity] = useState('');
@@ -142,6 +145,8 @@ export default function Announcements({ auth, announcements, specializationCateg
     const [isInfoOpen, setIsInfoOpen] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
     const [isSurveyOpen, setIsSurveyOpen] = useState(false);
+    const [isScamOpen, setIsScamOpen] = useState(false);
+    const contacts = useContacts();
     const [suggestOptions, setSuggestOptions] = useState([]);
     const suggestTimer = useRef(null);
 
@@ -407,6 +412,14 @@ export default function Announcements({ auth, announcements, specializationCateg
 
     const resetNearby = () => applyNearby({ lat: '', lng: '', radius: '' });
 
+    // Встроенные действия баннеров из админки — те же окна, что у свёрстанных баннеров.
+    const handleBannerAction = (action) => {
+        if (action === 'application') setIsOpen(true);
+        if (action === 'found_job') setIsSurveyOpen(true);
+        if (action === 'scam') setIsScamOpen(true);
+    };
+    const hasDesktopBanners = banners.some((banner) => canShowBanner(banner, 'desktop', i18n.language));
+
     const applyQuickFilter = (changes) => {
         const nextData = {
             ...data,
@@ -546,6 +559,7 @@ export default function Announcements({ auth, announcements, specializationCateg
                 </Head>
                 <FeedbackModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
                 <SurveyModal isOpen={isSurveyOpen} onClose={() => setIsSurveyOpen(false)} />
+                <ScamModal isOpen={isScamOpen} onClose={() => setIsScamOpen(false)} />
                 <InfoModal isOpen={isInfoOpen} onClose={() => setIsInfoOpen(false)} specializations={specializationCategories} />
                 <div className='fixed bg-black hidden bg-opacity-50 top-0 left-0 w-full h-screen z-50'>
                     <div className='w-[80%] bg-white rounded-lg h-[20%]'></div>
@@ -710,6 +724,15 @@ export default function Announcements({ auth, announcements, specializationCateg
                 <div className='grid md:grid-cols-7 grid-cols-1'>
                     <div className='col-span-5'>
                         <div className='hidden md:block'>
+                            {hasDesktopBanners ? (
+                                <BannerCarousel
+                                    banners={banners}
+                                    variant='desktop'
+                                    language={i18n.language}
+                                    onAction={handleBannerAction}
+                                    className='md:mx-5 mx-3 mt-2 mb-2'
+                                />
+                            ) : (
                             <Carousel>
                                 {/* «Пройди бесплатное обучение» — первый слайд */}
                                 <div className='bg-gradient-to-r md:mx-5 mx-3 p-5 from-orange-500 via-orange-700 to-orange-800 mt-2 rounded-lg flex md:px-10 md:py-7 text-white'>
@@ -726,7 +749,7 @@ export default function Announcements({ auth, announcements, specializationCateg
                                                 {t('submit_an_application', { ns: 'employees' })}
                                             </div>
                                             <a
-                                                href='https://www.instagram.com/joltap.kz'
+                                                href={contacts.instagramUrl}
                                                 className='block text-white text-sm font-light md:text-sm'
                                             >
                                                 {t('detail', { ns: 'employees' })}
@@ -764,6 +787,7 @@ export default function Announcements({ auth, announcements, specializationCateg
                                     </div>
                                 </div>
                             </Carousel>
+                            )}
                         </div>
                         <div className='mt-3 flex items-center px-0 md:mt-5 md:px-5 md:mb-5 gap-x-2'>
                             <AutoComplete

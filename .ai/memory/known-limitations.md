@@ -41,3 +41,10 @@
 ## TODO для проверки кодом
 - Реальные сроки жизни/троттлинг кодов верификации.
 - Полный список переходов статусов `AdStatus`/`AnnouncementStatus`.
+
+## GD в Docker-образе без WebP (найдено 2026-12-16)
+`Dockerfile` собирает GD как `--with-freetype --with-jpeg`, без `--with-webp`: `imagewebp()` нет,
+Intervention `toWebp()` падает. Это ломает загрузку фото объявлений в админке (`Admin\AdController`
+сохраняет их в WebP) в Docker-окружении; на проде (голый сервер) зависит от его PHP. Баннеры это
+обходят (`BannerService::optimize` — PNG/JPEG без WebP). Починка — добавить `--with-webp` и `libwebp-dev`
+в `Dockerfile`; не сделано, вне задачи.

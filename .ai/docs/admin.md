@@ -31,3 +31,23 @@
 
 ## TODO / уточнить
 - Какие именно экраны на Blade, а какие на React — карта соответствия (составить при первой правке).
+
+## Настройки → «Контакты и соцсети» (2026-12-16)
+Telegram-канал, Instagram JOLTAP, YouTube, телефон и email поддержки — `SiteContactsService` (ключи
+`contacts.*` в `settings`, начальные значения кладёт миграция `create_footer_links_table` через insertOrIgnore, кэш одним ключом `site_contacts`), форма `admin.settings.contacts.update`
+(только admin, `Admin\Setting\ContactsUpdateRequest`; отдельная от формы «Технических работ», чтобы не
+сбрасывать переключатель). На фронт — общий prop `contacts` (`HandleInertiaRequests`), читать через
+`useContacts()` из `resources/js/utils/support.js`; из телефона там же собраны `tel:` и `wa.me`
+(`supportWhatsappLink(contacts, text)` — свой текст сообщения). Номер в переводе `scam_report` — `{{phone}}`.
+Не вынесено: юридический текст `Pages/Terms.jsx` (email оператора в соглашении) и неиспользуемый
+ключ `faq.call_center2`.
+
+## «Ссылки в футере» (`/admin/footer-links`, 2026-12-16)
+Строки левой колонки сайта (`GuestLayout`, «футер»): `FooterLink` (title_ru/title_kz, `FooterLinkIcon`, url,
+порядок, вкл/выкл), `FooterLinkService` → общий prop `footerLinks` (кэш одним ключом `footer_links`,
+сбрасывается при сохранении/удалении). Только admin. Миграция создаёт прежние 4 строки (Telegram, Тех
+поддержка, Instagram, YouTube) с пустой ссылкой: пустая ссылка у telegram/whatsapp/instagram/youtube/
+phone/email берётся из «Контактов и соцсетей» в момент запроса (`FooterLinkIcon::contactKey`), так что
+смена номера там меняет и футер. Новая иконка — case в `FooterLinkIcon` + компонент в `FOOTER_ICONS` в
+`GuestLayout.jsx`. Тесты: `tests/Feature/Controllers/FooterLinksTest.php`.
+

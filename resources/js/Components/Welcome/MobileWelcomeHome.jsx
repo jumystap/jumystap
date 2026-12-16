@@ -12,15 +12,19 @@ import QuickActionGrid from "@/Components/Welcome/QuickActionGrid";
 import SocialPromoGrid from "@/Components/Welcome/SocialPromoGrid";
 import VacancyList from "@/Components/Welcome/VacancyList";
 import VacancySearch from "@/Components/Welcome/VacancySearch";
+import BannerCarousel, { canShowBanner } from "@/Components/Banners/BannerCarousel";
+import { useContacts } from "@/utils/support";
 
 /** Пауза между баннерами. Текста много, 3 с как на десктопе мало. */
 const PROMO_AUTOPLAY_MS = 6000;
 
 export default function MobileWelcomeHome({
     auth,
+    banners = [],
     featuredAnnouncements,
     i18n,
     maintenanceBanner,
+    onBannerAction,
     onLanguageToggle,
     onOpenFeedback,
     onOpenScam,
@@ -33,6 +37,7 @@ export default function MobileWelcomeHome({
     t,
 }) {
     const [activePromo, setActivePromo] = useState(0);
+    const contacts = useContacts();
 
     const currentPath = typeof window !== "undefined" ? window.location.pathname : "/";
     const canCreateResume = !auth?.user || auth.user.role?.name === "employee";
@@ -126,7 +131,7 @@ export default function MobileWelcomeHome({
                 "overflow-hidden rounded-[24px] border border-[#e5e8f0] bg-white p-0 shadow-[0_14px_32px_rgba(15,23,42,0.07)]",
             customContent: (
                 <a
-                    href="https://t.me/jumystapjobs"
+                    href={contacts.telegramUrl}
                     aria-label={t("go_to_channel", { ns: "index" })}
                     className="group block h-full px-5 py-3"
                 >
@@ -156,7 +161,7 @@ export default function MobileWelcomeHome({
         {
             key: "scam-alert",
             title: t("beware_of_scammers", { ns: "index" }),
-            description: t("scam_report", { ns: "index" }),
+            description: t("scam_report", { ns: "index", phone: contacts.phone }),
             containerClassName:
                 "relative overflow-hidden rounded-[24px] border border-[#14315f] bg-gradient-to-r from-[#102454] to-[#0a1d45] px-4 py-3 shadow-[0_14px_32px_rgba(10,29,69,0.28)]",
             contentClassName: "relative flex min-h-[124px] flex-col justify-between gap-3",
@@ -193,8 +198,13 @@ export default function MobileWelcomeHome({
     // пользователь не узнает, что слайдов больше одного.
     // setTimeout, а не setInterval — свайп меняет activePromo и тем самым
     // перезапускает отсчёт, иначе слайд мог бы смениться сразу после него.
+    // Баннеры из админки (BannerCarousel) — вместо старых свёрстанных, если есть хоть один для телефона.
+    const showsAdminBanners = banners.some((banner) => canShowBanner(banner, "mobile", i18n.language));
+
     useEffect(() => {
-        if (promoSlides.length <= 1) {
+        // Старые баннеры листаются, только когда показываются они: иначе таймер каждые 6 с
+        // перерисовывал бы всю главную ради невидимого слайда.
+        if (showsAdminBanners || promoSlides.length <= 1) {
             return;
         }
 
@@ -203,7 +213,7 @@ export default function MobileWelcomeHome({
         }, PROMO_AUTOPLAY_MS);
 
         return () => clearTimeout(timer);
-    }, [activePromo, promoSlides.length]);
+    }, [activePromo, promoSlides.length, showsAdminBanners]);
 
     const quickActions = [
         {
@@ -243,13 +253,13 @@ export default function MobileWelcomeHome({
         {
             key: "telegram",
             label: t("telegram_daily_vacancies", { ns: "index" }),
-            href: "https://t.me/jumystapjobs",
+            href: contacts.telegramUrl,
             tone: "telegram",
         },
         {
             key: "instagram",
             label: t("instagram_about_project", { ns: "index" }),
-            href: "https://www.instagram.com/joltap.kz/",
+            href: contacts.instagramUrl,
             tone: "instagram",
         },
     ];
@@ -280,8 +290,8 @@ export default function MobileWelcomeHome({
                                 </p>
                                 <p className="mt-2 text-[13px] leading-[17px] text-blue-100">
                                     {t("maintenance_text2", { ns: "index" })}{" "}
-                                    <a href="tel:+77072213131" className="font-bold text-red-400 whitespace-nowrap">
-                                        {t("maintenance_phone", { ns: "index" })}
+                                    <a href={contacts.phoneHref} className="font-bold text-red-400 whitespace-nowrap">
+                                        {contacts.phone}
                                     </a>
                                 </p>
                             </div>
@@ -294,6 +304,14 @@ export default function MobileWelcomeHome({
                     </div>
                     )}
 
+                    {showsAdminBanners ? (
+                        <BannerCarousel
+                            banners={banners}
+                            variant="mobile"
+                            language={i18n.language}
+                            onAction={onBannerAction}
+                        />
+                    ) : (
                     <PromoBanner
                         slide={promoSlides[activePromo]}
                         slides={promoSlides}
@@ -306,6 +324,7 @@ export default function MobileWelcomeHome({
                             setActivePromo((current) => (current + 1) % promoSlides.length)
                         }
                     />
+                    )}
 
                     <PrimaryActionButton
                         href="/announcements"

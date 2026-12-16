@@ -2,9 +2,12 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import { notification, Button, Checkbox, ConfigProvider } from 'antd';
+import { FaWhatsapp } from 'react-icons/fa';
+import { useContacts } from '@/utils/support';
 
 export default function ScamModal({ isOpen, onClose }) {
     const { t } = useTranslation('header');
+    const contacts = useContacts();
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
     const [reason, setReason] = useState('');
@@ -70,6 +73,16 @@ export default function ScamModal({ isOpen, onClose }) {
         <div className="fixed inset-0 z-40 font-regular bg-black bg-opacity-50 flex items-center justify-center">
             <div className="bg-white p-6 rounded-lg shadow-lg w-full max-w-md mx-4 sm:mx-auto">
                 <div className="mb-4">{t('send_complaint', { ns: 'header' })}</div>
+                {/* Кому проще написать, чем заполнять форму: тот же номер, что был на баннере. */}
+                <a
+                    href={contacts.whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg bg-[#25D366] px-4 py-2 font-semibold text-white hover:opacity-90"
+                >
+                    <FaWhatsapp className="text-xl" />
+                    {t('write_whatsapp', { ns: 'index' })}
+                </a>
                 <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                     <input
                         type="text"

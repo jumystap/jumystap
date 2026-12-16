@@ -32,3 +32,10 @@
   и `CREATE TABLE` падает (1067), а локально и в тестах всё проходит. Пиши `->useCurrent()` или
   `->nullable()`; новые миграции перед деплоем гоняй на чистой базе после
   `SET GLOBAL explicit_defaults_for_timestamp=0` (и верни `=1`).
+
+## Команды в контейнере от root ломают storage (2026-12-17)
+`docker compose exec app …` по умолчанию идёт от root. Artisan-команды, которые пишут в `storage/`
+(tinker с рендером шаблонов, `view:cache`, миграции с файлами), оставляют файлы root, и сайт падает:
+`file_put_contents(storage/framework/views/…): Permission denied` (php-fpm работает от www-data).
+Запускать с `-u www-data`; починка — `docker compose exec -T app chown -R www-data:www-data storage bootstrap/cache`.
+
