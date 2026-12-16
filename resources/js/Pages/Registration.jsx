@@ -221,7 +221,8 @@ export default function Registration({ errors, professions, redirect }) {
             }
         }
 
-        if (!isEmployee && (!data.name || !data.email)) {
+        // Почта у работодателя необязательна — без неё сервер сохранит заглушку «почты нет».
+        if (!isEmployee && !data.name) {
             notification.error({
                 message: t('error'),
                 description: t('all_fields_required'),
@@ -317,7 +318,7 @@ export default function Registration({ errors, professions, redirect }) {
                                 {errors.name && <p className='text-red-500 text-sm mt-2'>{errors.name}</p>}
                                 {data.role !== 'employee' && (
                                     <>
-                                        <div className='mt-5 text-sm font-semibold'>{t('email')}</div>
+                                        <div className='mt-5 text-sm font-semibold'>{t('email_optional')}</div>
                                         <input
                                             type='email'
                                             value={data.email}

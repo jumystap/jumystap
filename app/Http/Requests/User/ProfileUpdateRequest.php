@@ -3,12 +3,21 @@
 namespace App\Http\Requests\User;
 
 use App\Enums\Roles;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class ProfileUpdateRequest extends FormRequest
 {
+    /** Заглушка или пусто — «почты нет»: иначе профиль без почты не сохранялся («почта уже занята»). */
+    protected function prepareForValidation(): void
+    {
+        if (User::isNoEmail($this->input('email'))) {
+            $this->merge(['email' => null]);
+        }
+    }
+
     public function authorize()
     {
         // Authorize the request (e.g., check if user is allowed to update)
@@ -23,7 +32,8 @@ class ProfileUpdateRequest extends FormRequest
             'role_id'               => ['required', Rule::enum(Roles::class)->only([Roles::EMPLOYER, Roles::EMPLOYEE, Roles::COMPANY])],
             'avatar'                => 'nullable|file|max:2048',
             'name'                  => 'required|string|max:255',
-            'email'                 => ['required', 'email', 'max:255', 'unique:users,email,' . $this->user()->id],
+            // Необязательна. Заглушка «почты нет» общая у тысяч соискателей — её не проверяем на уникальность.
+            'email'                 => ['nullable', 'email', 'max:255', 'unique:users,email,' . $this->user()->id],
             'password'              => 'nullable|string|min:8|confirmed',
             'password_confirmation' => 'nullable',
         ];

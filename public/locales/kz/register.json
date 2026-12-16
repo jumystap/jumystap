@@ -80,5 +80,6 @@
     "role": "Рөл",
     "profile_successfully_updated": "Профиль сәтті жаңартылды!",
     "profile_update_error": "Профильді жаңарту қатесі!",
-    "save": "Сақтау"
+    "save": "Сақтау",
+    "email_optional": "Электрондық пошта (міндетті емес)"
 }

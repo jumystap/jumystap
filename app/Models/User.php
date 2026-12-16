@@ -21,6 +21,18 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable, SoftDeletes;
 
+    /**
+     * Почта тех, кто её не указал (соискатели — всегда, работодатели — по желанию). Колонка NOT NULL,
+     * поэтому — общая заглушка; форма регистрации шлёт «<телефон>@noemail.local».
+     */
+    public const NO_EMAIL = 'noemail@noemail.local';
+
+    /** Пусто или заглушка — почты у пользователя нет. */
+    public static function isNoEmail(?string $email): bool
+    {
+        return blank($email) || str_ends_with(mb_strtolower(trim($email)), '@noemail.local');
+    }
+
     protected static function booted()
     {
         static::deleting(function ($user) {

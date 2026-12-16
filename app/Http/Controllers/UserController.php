@@ -125,12 +125,18 @@ class UserController extends Controller
     {
         Log::info('Store user request received', $request->except(['password', 'password_confirmation']));
 
+        // Почта необязательна (работодатели — по желанию, соискатели не вводят): пусто или заглушка —
+        // «почты нет», и уникальность проверяется только у настоящей.
+        if (User::isNoEmail($request->input('email'))) {
+            $request->merge(['email' => null]);
+        }
+
         // Неудачные регистрации считает бот мониторинга: резкий рост — сигнал о сломанной форме.
         try {
             $validated = $request->validate([
                 'phone' => 'required|string|unique:users,phone',
                 'name' => 'required|string|max:255',
-                'email' => 'required|string|email|max:255|unique:users',
+                'email' => 'nullable|string|email|max:255|unique:users',
                 'password' => 'required|string',
                 // Самостоятельно можно стать только соискателем или работодателем (company — старые
                 // аккаунты компаний). Роль ищется по имени, и без списка запрос с role=admin
@@ -172,9 +178,7 @@ class UserController extends Controller
                 ->withInput($request->except(['password', 'password_confirm', 'avatar']));
         }
 
-        if (str_contains($validated['email'], '@noemail.local')) {
-            $validated['email'] = 'noemail@noemail.local';
-        }
+        $validated['email'] ??= User::NO_EMAIL;
         $validated = array_merge($validated, $this->userService->determineUserStatuses($validated));
         unset($validated['ipStatus1'], $validated['ipStatus2'], $validated['ipStatus3']);
 
@@ -231,6 +235,8 @@ class UserController extends Controller
     {
         $user = Auth::user();
         $validated = $request->validated();
+        // Почту можно не указывать: без неё — общая заглушка, как при регистрации.
+        $validated['email'] ??= User::NO_EMAIL;
 
         try {
             $statuses = $this->userService->determineUserStatuses($validated);

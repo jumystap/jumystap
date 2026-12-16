@@ -1,5 +1,6 @@
 import React, {useState, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
+import { hasRealEmail } from '@/utils/email';
 import GuestLayout from "@/Layouts/GuestLayout";
 import 'tailwindcss/tailwind.css';
 import {useForm} from '@inertiajs/react';
@@ -45,7 +46,8 @@ const UpdateUser = ({user, roles}) => {
 
     const {data, setData, post, processing, errors, clearErrors} = useForm({
         name: user.name || '',
-        email: user.email || '',
+        // Заглушку «почты нет» в поле не показываем — пустое поле сохранится как раньше.
+        email: hasRealEmail(user.email) ? user.email : '',
         date_of_birth: user.date_of_birth || '',
         phone: user.phone || '',
         ipStatus1: getIpStatusValue(user.ip),
@@ -158,7 +160,7 @@ const UpdateUser = ({user, roles}) => {
                         </div>
                         <div className="mb-2">
                             <label className="block text-gray-500 text-sm font-bold mb-2" htmlFor="email">
-                                {t('email_label', {ns: 'register'})}
+                                {t('email_optional', {ns: 'register'})}
                             </label>
                             <input
                                 type="email"

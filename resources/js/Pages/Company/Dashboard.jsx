@@ -2,6 +2,7 @@ import { Inertia } from '@inertiajs/inertia';
 import {Link, router, useForm} from '@inertiajs/react';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { hasRealEmail } from '@/utils/email';
 import { IoMailOpenOutline } from "react-icons/io5";
 import { LuPhone } from "react-icons/lu";
 import { FaLocationDot } from "react-icons/fa6";
@@ -311,10 +312,12 @@ export default function Dashboard({ user, archiveReasons = [] }) {
                                 {user.description}
                             </div>
                         </div>
-                        <div className='flex items-center mt-3 gap-x-2 text-base'>
-                            <IoMailOpenOutline className='text-xl' />
-                            <div>{user.email}</div>
-                        </div>
+                        {hasRealEmail(user.email) && (
+                            <div className='flex items-center mt-3 gap-x-2 text-base'>
+                                <IoMailOpenOutline className='text-xl' />
+                                <div>{user.email}</div>
+                            </div>
+                        )}
                         <div className='flex items-center mt-4 gap-x-2 text-base'>
                             <LuPhone className='text-xl' />
                             <div>{formatPhoneNumber(user.phone)}</div>
