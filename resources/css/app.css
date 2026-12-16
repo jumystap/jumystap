@@ -253,6 +253,10 @@ body::-webkit-resizer {
     padding-top: 1.25rem;
     padding-right: 0.25rem;
     padding-bottom: 1.25rem;
+    /* Пункты меню сдвинуты влево (-ml-5 pl-5): подложка при наведении выступает за текст,
+       а сам текст не прыгает. Колонка шире влево на столько же, чтобы подложку не обрезало. */
+    margin-left: -1.25rem;
+    padding-left: 1.25rem;
   }
 
   .jt-desktop-sidebar__footer {

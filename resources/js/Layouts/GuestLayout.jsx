@@ -200,7 +200,7 @@ export default function Guest({
                         {/*    )}*/}
                         {/*</Link>*/}
                         <Link
-                            className={`flex items-center text-l gap-x-4 font-regular mt-5 py-2 hover:px-5 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/") ? "text-black" : "text-gray-500"}`}
+                            className={`flex items-center text-l gap-x-4 font-regular mt-5 -ml-5 pl-5 pr-5 py-2 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/") ? "text-black" : "text-gray-500"}`}
                             href="/"
                         >
                             <svg className="text-2xl" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -213,7 +213,7 @@ export default function Guest({
                             {t("home", {ns: "header"})}
                         </Link>
                         <Link
-                            className={`flex items-center text-l gap-x-4 mt-2 py-2 hover:px-5 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/announcements") ? "text-black" : "text-gray-500"}`}
+                            className={`flex items-center text-l gap-x-4 mt-2 -ml-5 pl-5 pr-5 py-2 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/announcements") ? "text-black" : "text-gray-500"}`}
                             href="/announcements"
                         >
                             <svg className="text-2xl" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -227,7 +227,7 @@ export default function Guest({
                             {t("nav_for_announcements", {ns: "header"})}
                         </Link>
                         <Link
-                            className={`flex items-center text-l gap-x-4 mt-2 py-2 hover:px-5 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/employees") ? "text-black" : "text-gray-500"}`}
+                            className={`flex items-center text-l gap-x-4 mt-2 -ml-5 pl-5 pr-5 py-2 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/employees") ? "text-black" : "text-gray-500"}`}
                             href="/employees"
                         >
                             <svg className="text-2xl" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -241,7 +241,7 @@ export default function Guest({
                             {t("nav_for_employers", {ns: "header"})}
                         </Link>
                         <Link
-                            className={`flex items-center text-l gap-x-4 mt-2 py-2 hover:px-5 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/faq") ? "text-black" : "text-gray-500"}`}
+                            className={`flex items-center text-l gap-x-4 mt-2 -ml-5 pl-5 pr-5 py-2 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/faq") ? "text-black" : "text-gray-500"}`}
                             href="/faq"
                         >
                             <svg className="text-2xl" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -259,7 +259,7 @@ export default function Guest({
                             {t("nav_for_about", {ns: "header"})}
                         </Link>
                         <Link
-                            className={`flex items-center text-l gap-x-4 mt-2 py-2 hover:px-5 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/fav") ? "text-black" : "text-gray-500"}`}
+                            className={`flex items-center text-l gap-x-4 mt-2 -ml-5 pl-5 pr-5 py-2 hover:bg-gray-100 rounded-full transition-all duration-150 ${isActive("/fav") ? "text-black" : "text-gray-500"}`}
                             href="/fav"
                         >
                             <svg className="text-2xl" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -273,7 +273,7 @@ export default function Guest({
                             {t("favorites", {ns: "header"})}
                         </Link>
                         <Button
-                            className="flex items-center text-lg gap-x-4 mt-2 py-2 hover:px-5 hover:bg-gray-100 rounded-full transition-all duration-150 text-gray-500 w-full"
+                            className="flex items-center text-lg gap-x-4 mt-2 py-2 hover:bg-gray-100 rounded-full transition-all duration-150 text-gray-500 w-full"
                             onClick={() => changeLanguage(i18n.language === "ru" ? "kz" : "ru")}
                         >
                             <svg className="text-2xl" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -315,7 +315,7 @@ export default function Guest({
                                     </Link>) : null}
                                 <Link
                                     href="/profile"
-                                    className="flex gap-x-3 py-3 mt-5 hover:px-3 items-center transition-all duration-300 hover:bg-gray-100 rounded-full"
+                                    className="flex gap-x-3 -ml-3 pl-3 pr-3 py-3 mt-5 items-center transition-all duration-300 hover:bg-gray-100 rounded-full"
                                 >
                                     <img
                                         src={auth.user.image_url ? `/storage/${auth.user.image_url}` : '/images/default-avatar.png'}
@@ -334,7 +334,7 @@ export default function Guest({
                                 </Link>
                                 <button
                                     onClick={handleLogout}
-                                    className="text-lg flex items-center gap-x-4 mt-2 font-regular transition-all duration-150 py-2 hover:bg-gray-100 w-full text-left rounded-full hover:px-5"
+                                    className="text-lg flex items-center gap-x-4 mt-2 font-regular transition-all duration-150 -ml-5 pl-5 pr-5 py-2 hover:bg-gray-100 w-[calc(100%+1.25rem)] text-left rounded-full"
                                 >
                                     <MdOutlineLogout className="text-2xl"/>
                                     {t("logout", {ns: "header"})}
