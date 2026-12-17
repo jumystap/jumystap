@@ -81,5 +81,10 @@
     "profile_successfully_updated": "Профиль сәтті жаңартылды!",
     "profile_update_error": "Профильді жаңарту қатесі!",
     "save": "Сақтау",
-    "email_optional": "Электрондық пошта (міндетті емес)"
+    "email_optional": "Электрондық пошта (міндетті емес)",
+    "delete_avatar": "Фотоны жою",
+    "delete_avatar_confirm": "Профиль фотосын жою керек пе?",
+    "avatar_deleted": "Фото жойылды",
+    "avatar_too_big": "Фото 4 МБ-тан үлкен — кішірек фото таңдаңыз.",
+    "avatar_wrong_type": "Фотоны JPG немесе PNG форматында жүктеңіз."
 }

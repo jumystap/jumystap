@@ -33,6 +33,18 @@ class User extends Authenticatable
         return blank($email) || str_ends_with(mb_strtolower(trim($email)), '@noemail.local');
     }
 
+    /**
+     * Фото профиля тех, кто его не загрузил: значение по умолчанию колонки image_url (NOT NULL).
+     * Файла нет — сайт показывает /images/default-avatar.png.
+     */
+    public const DEFAULT_AVATAR = '/avatars/default.png';
+
+    /** Пусто, «0» (старые записи) или заглушка — своего фото у пользователя нет. */
+    public static function isDefaultAvatar(?string $path): bool
+    {
+        return blank($path) || $path === '0' || basename($path) === 'default.png';
+    }
+
     protected static function booted()
     {
         static::deleting(function ($user) {

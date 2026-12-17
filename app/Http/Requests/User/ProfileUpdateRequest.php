@@ -30,7 +30,8 @@ class ProfileUpdateRequest extends FormRequest
 
         $rules = [
             'role_id'               => ['required', Rule::enum(Roles::class)->only([Roles::EMPLOYER, Roles::EMPLOYEE, Roles::COMPANY])],
-            'avatar'                => 'nullable|file|max:2048',
+            // До 4 МБ (фото с телефона), на сервере уменьшается. SVG нельзя — в нём может быть скрипт.
+            'avatar'                => 'nullable|file|max:4096|mimes:jpg,jpeg,png,webp',
             'name'                  => 'required|string|max:255',
             // Необязательна. Заглушка «почты нет» общая у тысяч соискателей — её не проверяем на уникальность.
             'email'                 => ['nullable', 'email', 'max:255', 'unique:users,email,' . $this->user()->id],

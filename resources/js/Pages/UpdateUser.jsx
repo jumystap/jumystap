@@ -1,11 +1,16 @@
 import React, {useState, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import { hasRealEmail } from '@/utils/email';
+import { avatarSrc, hasAvatar } from '@/utils/avatar';
 import GuestLayout from "@/Layouts/GuestLayout";
 import 'tailwindcss/tailwind.css';
-import {useForm} from '@inertiajs/react';
-import {Upload, Button, notification, Input} from 'antd';
-import {UploadOutlined} from '@ant-design/icons';
+import {router, useForm} from '@inertiajs/react';
+import {Upload, Button, notification, Input, Modal} from 'antd';
+import {DeleteOutlined, UploadOutlined} from '@ant-design/icons';
+
+/** Те же ограничения, что на сервере (User\ProfileUpdateRequest): до 4 МБ, JPG/PNG/WebP. */
+const AVATAR_MAX_BYTES = 4 * 1024 * 1024;
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 const UpdateUser = ({user, roles}) => {
     const {t} = useTranslation();
@@ -62,11 +67,12 @@ const UpdateUser = ({user, roles}) => {
     });
 
 
-    const [avatarPreview, setAvatarPreview] = useState(user.image_url ? `/storage/${user.image_url}` : '/images/default-avatar.png');
+    const [avatarPreview, setAvatarPreview] = useState(avatarSrc(user.image_url));
+    const [avatarError, setAvatarError] = useState('');
 
     // Update avatar preview when user.image_url changes
     useEffect(() => {
-        setAvatarPreview(user.image_url ? `/storage/${user.image_url}` : '/images/default-avatar.png');
+        setAvatarPreview(avatarSrc(user.image_url));
     }, [user.image_url]);
 
     useEffect(() => {
@@ -88,11 +94,37 @@ const UpdateUser = ({user, roles}) => {
     };
 
     const handleAvatarUpload = (file) => {
+        // Сразу объясняем, что не так, — до отправки формы.
+        if (!AVATAR_TYPES.includes(file.type)) {
+            setAvatarError(t('avatar_wrong_type', {ns: 'register'}));
+            return false;
+        }
+        if (file.size > AVATAR_MAX_BYTES) {
+            setAvatarError(t('avatar_too_big', {ns: 'register'}));
+            return false;
+        }
+
+        setAvatarError('');
+        clearErrors('avatar');
         setData('avatar', file);
         const reader = new FileReader();
         reader.onload = (e) => setAvatarPreview(e.target.result);
         reader.readAsDataURL(file);
         return false;
+    };
+
+    // Фото убирается сразу, без сохранения формы: остаётся стандартная заглушка.
+    const confirmDeleteAvatar = () => {
+        Modal.confirm({
+            title: t('delete_avatar_confirm', {ns: 'register'}),
+            okText: t('delete_avatar', {ns: 'register'}),
+            okButtonProps: {danger: true},
+            cancelText: t('cancel', {ns: 'header'}),
+            onOk: () => router.delete(route('avatar.delete'), {
+                preserveScroll: true,
+                onSuccess: () => notification.success({message: t('avatar_deleted', {ns: 'register'})}),
+            }),
+        });
     };
 
     const handleSubmit = (e) => {
@@ -103,6 +135,7 @@ const UpdateUser = ({user, roles}) => {
         }
 
         post('/update', {
+            forceFormData: true,
             data,
             onSuccess: () => {
                 notification.success({
@@ -110,9 +143,10 @@ const UpdateUser = ({user, roles}) => {
                 });
             },
             onError: (errors) => {
-                console.error('Validation errors:', errors);
+                // Настоящая причина (дата рождения, размер фото, почта…), а не только «ошибка».
                 notification.error({
                     message: t('profile_update_error', {ns: 'register'}),
+                    description: Object.values(errors)[0],
                 });
             }
         });
@@ -136,12 +170,25 @@ const UpdateUser = ({user, roles}) => {
                             id="avatar"
                             beforeUpload={handleAvatarUpload}
                             showUploadList={false}
-                            accept="image/jpeg,image/png,image/gif"
+                            accept="image/jpeg,image/png,image/webp"
                             className='mt-4 block mx-auto md:mx-0'
                         >
                             <Button icon={<UploadOutlined/>}>{t('upload_button', {ns: 'register'})}</Button>
                         </Upload>
-                        {errors.avatar && <div className="text-red-500 text-sm">{errors.avatar}</div>}
+                        {hasAvatar(user.image_url) && !data.avatar && (
+                            <Button
+                                danger
+                                type="link"
+                                icon={<DeleteOutlined/>}
+                                onClick={confirmDeleteAvatar}
+                                className="mt-2 block px-0 mx-auto md:mx-0"
+                            >
+                                {t('delete_avatar', {ns: 'register'})}
+                            </Button>
+                        )}
+                        {(avatarError || errors.avatar) && (
+                            <div className="text-red-500 text-sm mt-1">{avatarError || errors.avatar}</div>
+                        )}
                     </div>
                     <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className="mb-2">

@@ -99,6 +99,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/my-responses', [UserController::class, 'responses'])->name('responses');
     Route::get('/employer/responses', [UserController::class, 'myResponses'])->name('employer.responses');
     Route::post('/update', [UserController::class, 'update'])->name('update');
+    Route::delete('/update/avatar', [UserController::class, 'deleteAvatar'])->name('avatar.delete');
     Route::get('/fav', [FavoriteController::class, 'index']);
     Route::post('/fav/{id}', [FavoriteController::class, 'store'])->name('fav.store');
     Route::delete('/fav/{id}', [FavoriteController::class, 'delete'])->name('fav.delete');

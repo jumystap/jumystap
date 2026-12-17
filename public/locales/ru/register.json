@@ -81,5 +81,10 @@
     "profile_successfully_updated": "Профиль успешно обновлен!",
     "profile_update_error": "Ошибка при обновлении профиля!",
     "save": "Cохранить",
-    "email_optional": "Электронная почта (необязательно)"
+    "email_optional": "Электронная почта (необязательно)",
+    "delete_avatar": "Удалить фото",
+    "delete_avatar_confirm": "Удалить фото профиля?",
+    "avatar_deleted": "Фото удалено",
+    "avatar_too_big": "Фото больше 4 МБ — выберите поменьше.",
+    "avatar_wrong_type": "Загрузите фото в формате JPG или PNG."
 }

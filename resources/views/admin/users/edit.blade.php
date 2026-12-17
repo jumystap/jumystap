@@ -37,6 +37,24 @@
                         <!-- /.card-header -->
                         <div class="card-body">
                             @include('admin.partials.errors')
+                            {{-- Фото профиля: поддержка может убрать его по просьбе пользователя. Отдельная форма — вложенные нельзя. --}}
+                            @php($hasAvatar = ! \App\Models\User::isDefaultAvatar($user->image_url))
+                            <div class="d-flex align-items-center mb-4">
+                                <img src="{{ $hasAvatar ? asset('storage/'.ltrim($user->image_url, '/')) : asset('images/default-avatar.png') }}"
+                                     alt="" style="width: 96px; height: 96px; object-fit: cover; border-radius: 50%; border: 1px solid #dee2e6;">
+                                @if ($hasAvatar)
+                                    <form action="{{ route('admin.users.avatar.delete', $user) }}" method="post" class="ml-3">
+                                        @csrf
+                                        @method('delete')
+                                        <button type="submit" class="btn btn-outline-danger btn-sm"
+                                                onclick="return confirm('Удалить фото профиля пользователя?')">
+                                            <i class="fas fa-trash fa-fw"></i> {{ __('Удалить фото') }}
+                                        </button>
+                                    </form>
+                                @else
+                                    <span class="ml-3 text-muted">{{ __('Фото не загружено') }}</span>
+                                @endif
+                            </div>
                             <form action="{{ route('admin.users.update', $user) }}" method="post" enctype="multipart/form-data">
                                 @csrf
                                 @method('put')

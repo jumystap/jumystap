@@ -246,6 +246,9 @@ class UserController extends Controller
             $this->userService->updateUser($user, $validated);
 
             return redirect('/profile')->with('success', 'Профиль успешно обновлен');
+        } catch (ValidationException $e) {
+            // Фото, которое не удалось прочитать, — понятная ошибка у поля, а не общая.
+            throw $e;
         } catch (\Exception $e) {
             Log::error('Error updating user', ['exception' => $e]);
 
@@ -254,6 +257,14 @@ class UserController extends Controller
                 ->withErrors(['error' => 'Произошла ошибка при обновлении профиля'])
                 ->withInput();
         }
+    }
+
+    /** «Удалить фото» в редактировании профиля: остаётся стандартная заглушка. */
+    public function deleteAvatar(): SymfonyRedirectResponse
+    {
+        $this->userService->deleteAvatar(Auth::user());
+
+        return redirect()->back();
     }
 
     public function show($id): mixed

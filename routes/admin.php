@@ -58,6 +58,7 @@ Route::prefix('admin')->name('admin.')->middleware([AdminMiddleware::class, Audi
     Route::get('users/info/{user}', [UserController::class, 'info'])->name('users.info');
 
     Route::get('/index', [HomeController::class, 'index'])->name('index');
+    Route::delete('users/{user}/avatar', [UserController::class, 'deleteAvatar'])->name('users.avatar.delete');
     Route::resource('users', UserController::class);
     Route::resource('faqs', FaqController::class)->except(['show']);
     Route::resource('banners', BannerController::class)->except(['show']);

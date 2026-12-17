@@ -9,17 +9,26 @@ use App\Models\Profession\Profession;
 use App\Models\User;
 use App\Models\UserProfession;
 use App\Repositories\UserRepository;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Intervention\Image\Laravel\Facades\Image;
-use Spatie\ImageOptimizer\OptimizerChainFactory;
 use Carbon\Carbon;
 
 class UserService
 {
+    /** Фото профиля показывается кружком ~150px: начинаем с 800px и уменьшаем, пока не влезет в 50 КБ. */
+    private const AVATAR_SIZES = [800, 600, 480, 360, 240];
+
+    private const AVATAR_QUALITIES = [85, 75, 65, 55];
+
+    private const AVATAR_MAX_BYTES = 50 * 1024;
+
     protected $userRepository;
 
     public function __construct(UserRepository $userRepository)
@@ -183,10 +192,9 @@ class UserService
 
     public function updateUser($user, array $validatedData)
     {
+        $oldAvatar = $user->image_url;
+
         if (isset($validatedData['avatar'])) {
-            if ($user->image_url) {
-                Storage::disk('public')->delete($user->image_url);
-            }
             $validatedData['image_url'] = $this->storeAvatar($validatedData['avatar']);
         }
         if (!empty($validatedData['password'])) {
@@ -196,6 +204,11 @@ class UserService
         }
 
         $this->userRepository->updateUser($user, $validatedData);
+
+        // Старое фото — только после сохранения: при ошибке профиль не остался бы без фото.
+        if (isset($validatedData['image_url'])) {
+            $this->deleteAvatarFile($oldAvatar);
+        }
 
         if (isset($validatedData['professions_ids']) && isset($validatedData['certificate_numbers'])) {
             $this->userRepository->deleteUserProfessions($user->id);
@@ -211,36 +224,58 @@ class UserService
         return $user;
     }
 
-    protected function storeAvatar($file)
+    /** Убрать фото профиля: остаётся стандартная заглушка, файл удаляется с сервера. */
+    public function deleteAvatar(User $user): void
     {
-        // Если файл не передан
-        if (!$file) {
-            return 'avatars/default.png';
+        $avatar = $user->image_url;
+
+        if (User::isDefaultAvatar($avatar)) {
+            return;
         }
 
-        // Сохраняем оригинал
-        $path = $file->store('avatars', 'public');
+        $this->userRepository->updateUser($user, ['image_url' => User::DEFAULT_AVATAR]);
+        $this->deleteAvatarFile($avatar);
+    }
 
-        // Конвертация HEIC в JPG через Intervention Image v3
-        if (strtolower($file->getClientOriginalExtension()) === 'heic') {
-            $image = Image::read(Storage::disk('public')->path($path))
-                ->toJpeg(); // v3: encode в jpg
-
-            $newPath = str_replace('.heic', '.jpg', $path);
-
-            Storage::disk('public')->put($newPath, (string)$image);
-
-            // Удаляем оригинал HEIC
-            Storage::disk('public')->delete($path);
-
-            $path = $newPath;
+    /**
+     * Уменьшает и пересжимает фото до 50 КБ: сначала снижает качество, потом размер (WebP, если GD
+     * собран с ним, иначе JPEG; прозрачный фон PNG становится белым). Фото, которое GD не смог
+     * прочитать (HEIC и т. п.), — понятная ошибка в форме, а не «Произошла ошибка при обновлении профиля».
+     */
+    protected function storeAvatar(UploadedFile $file): string
+    {
+        try {
+            $image = Image::read($file);
+        } catch (\Throwable) {
+            throw ValidationException::withMessages(['avatar' => __('validation.custom.avatar.mimes')]);
         }
 
-        // Оптимизация изображения (уменьшение размера без потери качества)
-        $optimizerChain = OptimizerChainFactory::create();
-        $optimizerChain->optimize(Storage::disk('public')->path($path));
+        $extension = function_exists('imagewebp') ? 'webp' : 'jpg';
+
+        foreach (self::AVATAR_SIZES as $size) {
+            $image->scaleDown(width: $size, height: $size);
+
+            foreach (self::AVATAR_QUALITIES as $quality) {
+                $contents = (string) ($extension === 'webp' ? $image->toWebp($quality) : $image->toJpeg($quality));
+
+                if (strlen($contents) <= self::AVATAR_MAX_BYTES) {
+                    break 2;
+                }
+            }
+        }
+
+        $path = 'avatars/'.Str::random(40).'.'.$extension;
+        Storage::disk('public')->put($path, $contents);
 
         return $path;
+    }
+
+    /** Заглушку не трогаем — это не загрузка пользователя. */
+    private function deleteAvatarFile(?string $path): void
+    {
+        if (! User::isDefaultAvatar($path)) {
+            Storage::disk('public')->delete($path);
+        }
     }
 
     public function determineUserStatuses(array $validated): array

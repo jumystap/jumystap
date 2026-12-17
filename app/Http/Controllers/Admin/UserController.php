@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\User\UserStoreRequest;
 use App\Http\Requests\Admin\User\UserUpdateRequest;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\UserService;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
@@ -92,6 +93,16 @@ class UserController extends Controller
     public function show(User $user)
     {
         //
+    }
+
+    /** Поддержка убирает фото профиля по просьбе пользователя (сам он может это и в профиле). */
+    public function deleteAvatar(User $user, UserService $userService): RedirectResponse
+    {
+        $userService->deleteAvatar($user);
+
+        session()->flash('success', __('Фото профиля удалено'));
+
+        return redirect()->route('admin.users.edit', $user);
     }
 
     /**
